@@ -14,6 +14,12 @@ if "$dir/repo/scripts/check-signature.sh" "$dir/repo/build/Airchive.app" > /dev/
     echo "MISSED | signed without the hardened runtime"; exit 1
 fi
 echo "caught | signed without the hardened runtime"
+case "$(csrutil status 2>&1 || true)" in
+    *"status: enabled."*) ;;
+    *) echo "skipped | an injected library, with the flag test off: System Integrity Protection is not on here, so the"
+       echo "          injection test is skipped (see scripts/check-signature.sh)"
+       echo "1 of 1 breaks caught (1 skipped)"; exit 0 ;;
+esac
 sed 's/\*,runtime,\*) ;;/*) ;;/' scripts/check-signature.sh > "$dir/repo/scripts/check-signature.sh"
 if cmp -s scripts/check-signature.sh "$dir/repo/scripts/check-signature.sh"; then echo "NOT FOUND | the flag test in check-signature.sh"; exit 1; fi
 if "$dir/repo/scripts/check-signature.sh" "$dir/repo/build/Airchive.app" > /dev/null 2>&1; then
