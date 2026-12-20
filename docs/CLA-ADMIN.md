@@ -9,6 +9,10 @@ The [CLA workflow](../.github/workflows/cla.yml) runs on every pull request. A c
 The action doesn't store the agreement's text, so the version in the sentence is what links a signature to the text that was signed. After a new version merges, tag the merge commit `cla-<version>` (for version 1.0, `cla-1.0`) so that text is easy to find.
 
 
+## The Actions policy it depends on
+
+GitHub blocks `pull_request_target` in public repositories by default, and the CLA workflow needs it: it runs from main with a token that can comment on pull requests and record signatures. A repository Actions policy, "CLA may use pull_request_target" (Settings ▸ Actions ▸ Policies), allows it for `.github/workflows/cla.yml` only. Those workflows never check out or run code from a pull request; keep it that way, because this trigger runs with write access. Without the policy the check fails at once with "Startup failure", and the run page says why.
+
 ## Checking a pull request
 
 - The check covers commit authors who have GitHub accounts. It doesn't read `Co-authored-by` lines, so ask each person named in one to sign before merging (a line naming an AI tool names no one who can sign).
