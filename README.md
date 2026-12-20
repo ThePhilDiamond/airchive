@@ -21,7 +21,7 @@ macOS 27 or later, on a Mac with Apple silicon. Airchive finds the AirDrop windo
 
 ## Quick start
 
-1. Download `Airchive-vX.Y.zip` from the [Releases page](../../releases), open it, and drag Airchive to your Applications folder. (Until the first release is out, build it yourself: see [BUILDING.md](BUILDING.md).)
+1. Download `Airchive-vX.Y.zip` from the [Releases page](../../releases), open it, and drag Airchive to your Applications folder.
 2. Open Airchive. It isn't notarized by Apple yet, so macOS stops it the first time. Go to System Settings ▸ Privacy & Security, scroll down, and choose **Open Anyway** next to Airchive.
 3. Airchive's settings window opens with two steps:
    - **Step 1: Allow Airchive in Accessibility.** This adds the History button to the AirDrop window. Accessibility lets an app see and use other apps' windows; Airchive uses it only for the AirDrop window.
@@ -47,6 +47,8 @@ Report anything that looks wrong: see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Uninstall
 
 Open Airchive (from Applications) to show its settings window, then choose **Uninstall Airchive…**. It moves Airchive and your history to the Trash, stops it opening at login, and removes it from Accessibility. Then remove the profile, if you installed it, in Device Management.
+
+If Airchive won't open: quit it if it is running (Activity Monitor, search Airchive, then Quit), move it from Applications to the Trash, remove it from System Settings ▸ General ▸ Login Items and from System Settings ▸ Privacy & Security ▸ Accessibility (select it, then the minus button), and move the folder `~/Library/Application Support/Airchive` to the Trash (in Finder, Go ▸ Go to Folder).
 
 ## Tips
 

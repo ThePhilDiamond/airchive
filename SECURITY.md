@@ -22,7 +22,7 @@ The latest release. Fixes go into a new release rather than older ones.
 
 ## Builds
 
-Release builds are made by GitHub Actions from the tagged code ([.github/workflows/release.yml](.github/workflows/release.yml)) and are ad hoc signed, not notarized by Apple. Each release lists a SHA-256 checksum for its download; check yours with:
+Release builds are made by GitHub Actions from the tagged code ([.github/workflows/release.yml](.github/workflows/release.yml)) and are ad hoc signed, not notarized by Apple. They are signed with the hardened runtime, so macOS won't let another program load its own code into Airchive and use its Accessibility permission (on a Mac with System Integrity Protection on, as it is by default). Each release lists a SHA-256 checksum for its download; check yours with:
 
 ```bash
 shasum -a 256 ~/Downloads/Airchive-v0.1.zip

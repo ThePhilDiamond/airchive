@@ -16,7 +16,10 @@ jobs:
     # Releases are never cancelled by a newer run. Every check and the build take a few minutes.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      # Pinned to commits, since a tag can be moved; persist-credentials off so the built code can't use the job's token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Check the tag matches Info.plist and CHANGELOG.md
         run: |
           v="${GITHUB_REF_NAME#v}"
@@ -35,7 +38,7 @@ jobs:
           echo "" >> build/notes.md
           echo "**Downloads:** \`Airchive-${GITHUB_REF_NAME}.zip\` is the app (ad hoc signed, not notarized: see the README's Quick start); \`SHA256SUMS.txt\` is its checksum." >> build/notes.md
           echo "TITLE=Airchive $v" >> "$GITHUB_ENV"
-      - uses: softprops/action-gh-release@v3
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           files: |
             build/Airchive-${{ github.ref_name }}.zip
