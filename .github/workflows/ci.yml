@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand from the Actions tab, such as after the repository first went public.
+  workflow_dispatch:
 
 permissions:
   contents: read
