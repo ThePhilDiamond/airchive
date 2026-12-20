@@ -26,6 +26,9 @@ jobs:
     # The whole run takes under a minute on a recent Mac; this stops a stuck run long before GitHub's six hours.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      # Pinned to commits, since a tag can be moved; persist-credentials off so the built code can't use the job's token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Build the app and run every check
         run: scripts/test.sh
