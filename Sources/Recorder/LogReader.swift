@@ -68,23 +68,35 @@ enum LogReader {
     /// Calls `ended` soon after macOS logs the end of any AirDrop transfer, until the returned stop is called. `log stream`
     /// costs next to nothing while nothing is logged (measured 9 December 2026).
     static func watchEnds(_ ended: @escaping () -> Void) -> Watch {
-        let p = Process(), out = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        p.arguments = ["stream", "--style", "ndjson", "--predicate",
-                       #"subsystem == "com.apple.sharing" AND process == "sharingd" AND category == "AirDropNW" AND eventMessage CONTAINS ".transfers REMOVE ""#]
+        watch(ended, run: "/usr/bin/log", ["stream", "--style", "ndjson", "--predicate",
+              #"subsystem == "com.apple.sharing" AND process == "sharingd" AND category == "AirDropNW" AND eventMessage CONTAINS ".transfers REMOVE ""#])
+    }
+
+    /// `watchEnds` with another program in place of `log stream`, for tests.
+    static func watch(_ ended: @escaping () -> Void, run program: String, _ arguments: [String]) -> Watch {
+        let p = Process(), out = Pipe(), reader = out.fileHandleForReading
+        final class Flag { var on = false }
+        let stopped = Flag()                            // read and set on the main thread
+        p.executableURL = URL(fileURLWithPath: program)
+        p.arguments = arguments
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        out.fileHandleForReading.readabilityHandler = { h in
+        reader.readabilityHandler = { h in
+            let data = h.availableData
+            // Nothing to read means the program has ended. Left set, the handler would be called again at once, without end.
+            guard !data.isEmpty else { h.readabilityHandler = nil; return }
             // Its first line is a plain note; each line after it is one end. A moment later the transfer's last lines are logged too.
-            if h.availableData.range(of: Data("\"eventMessage\"".utf8)) != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: ended) }
+            if data.range(of: Data("\"eventMessage\"".utf8)) != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if !stopped.on { ended() } } }
         }
         do { try p.run() } catch { return Watch(stop: {}, isRunning: { false }) }
-        return Watch(stop: { out.fileHandleForReading.readabilityHandler = nil; if p.isRunning { p.terminate() } }, isRunning: { p.isRunning })
+        return Watch(stop: { stopped.on = true; reader.readabilityHandler = nil; if p.isRunning { p.terminate() } }, isRunning: { p.isRunning },
+                     isListening: { reader.readabilityHandler != nil })
     }
 
     struct Watch {
         let stop: () -> Void
         let isRunning: () -> Bool
+        var isListening: () -> Bool = { false }     // for tests: whether its output is still being read
     }
 
     static func lines(_ data: Data) throws -> [LogLine] {
