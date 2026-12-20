@@ -148,6 +148,14 @@ BREAKS = [
     (H, 'try w.run("INSERT OR REPLACE INTO mark VALUES (\'reread\', 0)")', ''),
     (H, 'if try mark("reread", writer) != nil { from = min(from, now - Self.firstRead) }', ''),
     (H, 'try writer.run("DELETE FROM mark WHERE key = \'reread\'")', ''),
+    (C, 'watcher?.stop()                             // one that ended by itself', ''),
+    (C, 'self?.watcher?.stop()\n            self?.watcher = nil', 'self?.watcher = nil'),
+    (C, 'self?.watcher?.stop()\n            self?.watcher = nil', ''),
+    (R, 'guard !data.isEmpty else { h.readabilityHandler = nil; return }', ''),
+    (R, 'guard !data.isEmpty else { h.readabilityHandler = nil; return }', 'guard !data.isEmpty else { return }'),
+    (R, 'if !stopped.on { ended() }', ''),
+    (R, 'if !stopped.on { ended() }', 'ended()'),
+    (R, 'stopped.on = true; ', ''),
 ]
 if sys.argv[1:]:        # only the breaks whose text holds one of these
     BREAKS = [b for b in BREAKS if any(a in b[1] for a in sys.argv[1:])]

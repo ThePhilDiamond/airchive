@@ -18,6 +18,7 @@ final class Recorder {
     private var timer: Timer?
     private var due = Date.distantPast      // the next read
     private var isStarted = false
+    private var quitting: NSObjectProtocol?
 
     /// The arguments other than the folder are for tests.
     init(folder: URL = HistoryStore.defaultFolder, read: @escaping (Date) throws -> [LogLine] = LogReader.read, now: @escaping () -> Date = { Date() },
@@ -26,15 +27,24 @@ final class Recorder {
         self.read = read
         self.now = now
         self.watch = watch
+        // Quitting the app runs no deinit, and a child process outlives its parent, so the watch is stopped here.
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.watcher?.stop()
+            self?.watcher = nil
+        }
     }
 
-    deinit { watcher?.stop() }
+    deinit {
+        watcher?.stop()
+        if let quitting { NotificationCenter.default.removeObserver(quitting) }
+    }
 
     /// While a saved transfer is under way, macOS's live log says when one ends, and a read then finishes its row. It stops
     /// once none is under way. Begun only by a read that saw the transfer start, so by the pane opening during one.
     private func watchWhileUnderWay() {
         let underWay = (try? store.isUnderWay(now: now())) ?? false
         if underWay, watcher?.isRunning() != true {
+            watcher?.stop()                             // one that ended by itself
             watcher = watch { [weak self] in self?.update() }
         } else if !underWay {
             watcher?.stop()

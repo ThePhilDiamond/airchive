@@ -1,5 +1,5 @@
 // Tests on made-up log lines. Every name, path, and ID here is invented.
-import Foundation
+import AppKit
 import SQLite3
 
 var failures = 0, checks = 0
@@ -577,16 +577,44 @@ do {    // Noticing the end of a transfer under way
     w.recorder.update(); settle()
     check(w.watches == 1, "once, however many reads find it")
     w.watching = false; w.recorder.update(); settle()
-    check(w.watches == 2, "and again if the watch stopped by itself")
+    check(w.watches == 2 && w.stops == 1, "and again if the watch stopped by itself, letting the old one go")
     w.log = whole; w.clock = t0 + 8
     w.ended(); settle()
-    check(w.sent[0].end != nil && w.stops == 1 && !w.recorder.isWatching, "its end is read at once, and the watch stops")
+    check(w.sent[0].end != nil && w.stops == 2 && !w.recorder.isWatching, "its end is read at once, and the watch stops")
     w.recorder.update(); settle()
-    check(w.watches == 2 && w.stops == 1, "nothing under way, nothing watched")
+    check(w.watches == 2 && w.stops == 2, "nothing under way, nothing watched")
+    w.log = Array(whole.prefix(8)) + send("BBBB0002", at: 20, 22).prefix(8); w.clock = t0 + 21
+    w.recorder.update(); settle()
+    check(w.recorder.isWatching, "watching again for another")
+    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    check(w.stops == 3 && !w.recorder.isWatching, "the watch stops when the app quits")
+    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    check(w.stops == 3, "and only once")
     let old = World()
     old.log = [add("AAAA0001", 0, 11), fixed("Screen state changed", 89_000, 0)]; old.clock = t0 + 90_000
     old.recorder.update(); let end = Date() + 5; while old.recorder.isUpdating, Date() < end { RunLoop.main.run(until: Date() + 0.01) }
     check(old.watches == 0, "nor one given up after a day")
+}
+
+do {    // A watched program that ends by itself
+    var ends = 0
+    let w = LogReader.watch({ ends += 1 }, run: "/bin/echo", [#"{"eventMessage":"x"}"#])
+    let until = Date() + 3
+    while Date() < until, ends == 0 { RunLoop.main.run(until: Date() + 0.05) }
+    let settled = Date() + 2
+    while Date() < settled, w.isListening() { RunLoop.main.run(until: Date() + 0.05) }
+    check(ends == 1 && !w.isRunning() && !w.isListening(), "its last line is still read, and then its output is no longer read")
+    let before = clock()
+    Thread.sleep(forTimeInterval: 1)
+    let busy = Double(clock() - before) / Double(CLOCKS_PER_SEC)
+    check(busy < 0.25, "and then it costs nothing (\(busy) s of processor time in 1 s)")
+    w.stop()
+    var late = 0
+    let s = LogReader.watch({ late += 1 }, run: "/bin/echo", [#"{"eventMessage":"x"}"#])
+    RunLoop.main.run(until: Date() + 0.5)
+    s.stop()
+    RunLoop.main.run(until: Date() + 2.5)
+    check(late == 0, "an end seen just before stop is not reported after it")
 }
 
 try? FileManager.default.removeItem(at: scratch)
