@@ -4,6 +4,9 @@
 set -eu
 app="$1"
 codesign --verify --strict "$app"
+echo "signature: $(codesign -dv "$app" 2>&1 | grep -o 'flags=[^ ]*')"
+echo "System Integrity Protection: $(csrutil status 2>&1)"
+echo "boot-args: $(nvram boot-args 2>/dev/null | cut -f2- || true)"
 flags=$(codesign -dv "$app" 2>&1 | sed -n 's/.*flags=\(0x[0-9a-f]*\)(\(.*\)).*/\2/p')
 case ",$flags," in
     *,runtime,*) ;;
