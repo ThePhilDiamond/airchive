@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadContent</key>
+	<array>
+		<dict>
+			<key>PayloadDisplayName</key>
+			<string>AirDrop names in the log</string>
+			<key>PayloadIdentifier</key>
+			<string>@ID@.logging.airdrop</string>
+			<key>PayloadType</key>
+			<string>com.apple.system.logging</string>
+			<key>PayloadUUID</key>
+			<string>670C04F6-595A-468E-BC22-E92718FBDDD0</string>
+			<key>PayloadVersion</key>
+			<integer>1</integer>
+			<key>Subsystems</key>
+			<dict>
+				<key>com.apple.sharing</key>
+				<dict>
+					<key>AirDropNW</key>
+					<dict>
+						<key>Enable-Private-Data</key>
+						<true/>
+					</dict>
+				</dict>
+			</dict>
+		</dict>
+	</array>
+	<key>PayloadDescription</key>
+	<string>Lets Airchive show device names, file names, and file counts for AirDrop transfers. macOS hides these in its AirDrop log, and this profile shows them for AirDrop only. Other apps that can read the system log can also read them. It changes no other setting and cannot manage this Mac. You can remove it at any time in Device Management.</string>
+	<key>PayloadDisplayName</key>
+	<string>Airchive logging</string>
+	<key>PayloadIdentifier</key>
+	<string>@ID@.logging</string>
+	<key>PayloadOrganization</key>
+	<string>Airchive</string>
+	<key>PayloadRemovalDisallowed</key>
+	<false/>
+	<key>PayloadScope</key>
+	<string>System</string>
+	<key>PayloadType</key>
+	<string>Configuration</string>
+	<key>PayloadUUID</key>
+	<string>369ED223-810A-42B2-8D9D-258793EF1DE3</string>
+	<key>PayloadVersion</key>
+	<integer>1</integer>
+</dict>
+</plist>
