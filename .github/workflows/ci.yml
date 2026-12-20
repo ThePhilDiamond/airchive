@@ -1,0 +1,34 @@
+# Builds the app and runs every check (the app's selftest and the recorder's tests), on each pull request and each push
+# to main. It runs only while the repository is public: GitHub builds public repositories for free, and macOS minutes in
+# a private one are paid.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run it replaces.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ !github.event.repository.private }}
+    # macOS 27 with Xcode 27: Airchive is built for macOS 27 and later, on Apple silicon.
+    runs-on: xcode-27
+    # The whole run takes under a minute on a recent Mac; this stops a stuck run long before GitHub's six hours.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the app and run every check
+        run: scripts/test.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Airchive-app
+          path: build/Airchive.app
+          retention-days: 14

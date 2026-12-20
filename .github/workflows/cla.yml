@@ -20,6 +20,8 @@ permissions:
 jobs:
   cla:
     runs-on: ubuntu-latest
+    # Older runs aren't cancelled: each one may be recording a signature.
+    timeout-minutes: 5
     steps:
       - name: CLA Assistant
         if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read Airchive CLA version 1.0 and I hereby sign it') || github.event_name == 'pull_request_target'
