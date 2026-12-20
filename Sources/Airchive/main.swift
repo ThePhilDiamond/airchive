@@ -88,6 +88,13 @@ func selftest() -> Never {
     check(Export.field("Alice") == "Alice", "a plain name stays as it is")
     check(Export.field("Ann, \"Mac\"\n2") == "\"Ann, \"\"Mac\"\"\n2\"", "commas, quotes and new lines stay in one cell")
     check(Export.field("=1+1") == "'=1+1" && Export.field("@x,y") == "\"'@x,y\"", "a name cannot run as a formula")
+    let hidden = ["=\u{0301}1+1", "=\u{FE0F}1+1", "+\u{0300}1+1", "-\u{20E3}2", "@\u{0308}x"]
+    // Checked as scalars: a joiner after the ' would join it into one Character, as the bug did with "=".
+    check(hidden.allSatisfy { Export.field($0).unicodeScalars.elementsEqual(("'" + $0).unicodeScalars) }, "a formula sign with a combining mark or variation selector after it is still caught")
+    let behind = ["\u{200B}=1+1", "\u{FEFF}=1+1", "\u{200D}+1", " =1+1", "\u{00A0}-1", "\t1", "\r1"]
+    check(behind.allSatisfy { Export.field($0).unicodeScalars.drop { $0 == "\"" }.first == "'" }, "a formula sign behind spaces or invisible characters, and a leading tab or return, are caught")
+    check(Export.field("\u{00C9}mile's Mac") == "\u{00C9}mile's Mac" && Export.field("E\u{0301}mile") == "E\u{0301}mile" && Export.field("Ann-Marie") == "Ann-Marie"
+          && Export.field("\u{FF1D}1") == "\u{FF1D}1", "names with accents, a dash inside, or a full-width sign stay as they are")
     let day = Date(timeIntervalSince1970: 1_765_300_000)
     let csv = Export.csv([("Sent", [Transfer(files: 12, who: "Zo\u{eb}", when: day)]), ("Received", [Transfer(files: 1, who: "B", when: day + 60)])])
     let lines = csv.components(separatedBy: "\r\n")
@@ -703,9 +710,14 @@ enum Line {
 
 enum Export {
     /// Other people choose the names of their devices, so a name must not break the file or run as a spreadsheet formula.
+    /// A spreadsheet reads a cell as a formula from its first character, so the test is on Unicode scalars, not on Swift's
+    /// Characters: "=" with a combining mark or variation selector after it is one Character, but its first scalar is "=".
+    /// Leading spaces and invisible characters (zero-width spaces, joiners, a byte order mark) are looked past too.
     static func field(_ s: String) -> String {
         var s = s
-        if let first = s.first, "=+-@\t\r".contains(first) { s = "'" + s }
+        let skipped = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)   // controlCharacters holds Cc and Cf
+        let lead = s.unicodeScalars.first, head = s.unicodeScalars.first { !skipped.contains($0) }
+        if lead == "\t" || lead == "\r" || head.map({ "=+-@".unicodeScalars.contains($0) }) == true { s = "'" + s }
         guard s.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) else { return s }
         return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }

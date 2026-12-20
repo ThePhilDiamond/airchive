@@ -13,7 +13,10 @@ cp Resources/Info.plist "$app/Contents/Info.plist"
 sed "s/@ID@/$id/g" "Resources/Airchive logging.mobileconfig.in" > "$app/Contents/Resources/Airchive logging.mobileconfig"
 plutil -lint -s "$app/Contents/Resources/Airchive logging.mobileconfig"
 cp -R Resources/Samples "$app/Contents/Resources/Samples"
-codesign --force --sign - "$app"        # ad hoc: not notarized
+# Ad hoc (not notarized), with the hardened runtime: without it, another program could start Airchive with its own
+# library injected (DYLD_INSERT_LIBRARIES) and use Airchive's Accessibility permission. Airchive needs no entitlements:
+# it starts /usr/bin/log and /usr/bin/tccutil, and uses only system libraries.
+codesign --force --options runtime --sign - "$app"
 codesign --verify --strict "$app"
 mkdir -p build
 rm -rf build/Airchive.app

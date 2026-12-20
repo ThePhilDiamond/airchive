@@ -1,11 +1,11 @@
 #!/usr/bin/python3
-"""Breaks each mechanism of the settings window, Open at login, and Uninstall (Sources/Airchive/Setup.swift) on purpose,
-one at a time, and checks that the app's selftest notices. Works on a copy. One at a time, because the selftest uses
+"""Breaks each mechanism of the settings window, Open at login, and Uninstall (Sources/Airchive/Setup.swift), and of
+the export's formula guard (main.swift), on purpose, one at a time, and checks that the app's selftest notices. Works on a copy. One at a time, because the selftest uses
 fixed names for its test settings."""
 import pathlib, shutil, subprocess, sys, tempfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
-BREAKS = [  # (what it breaks, the text, what it becomes)
+BREAKS = [  # (what it breaks, the text, what it becomes[, the file in Sources/Airchive, if not Setup.swift])
     ("first run every time", 'guard !defaults.bool(forKey: offeredKey) else { return }', 'guard true else { return }'),
     ("first run not remembered", '        defaults.set(true, forKey: offeredKey)\n        do { try service.register() }', '        do { try service.register() }'),
     ("switch does not record", '        defaults.set(true, forKey: offeredKey)\n        do { if on', '        do { if on'),
@@ -42,6 +42,9 @@ BREAKS = [  # (what it breaks, the text, what it becomes)
     ("step 2 never next", 'mark: state.profile ? .done : state.accessibility ? .next : .later', 'mark: state.profile ? .done : .later'),
     ("optional unsaid", '"Step \\(number) of \\(total)" + (optional ? ", optional" : "")', '"Step \\(number) of \\(total)"'),
     ("done not a check", '            v.identifier = .init("done")', '            v.identifier = .init("next")'),
+    ("formula guard on Characters", 'head.map({ "=+-@".unicodeScalars.contains($0) }) == true', 's.first.map({ "=+-@".contains($0) }) == true', "main.swift"),
+    ("formula guard stops at invisible characters", 'head = s.unicodeScalars.first { !skipped.contains($0) }', 'head = s.unicodeScalars.first', "main.swift"),
+    ("leading tab or return let through", 'lead == "\\t" || lead == "\\r" || ', '', "main.swift"),
 ]
 if sys.argv[1:]:        # only the breaks whose name holds one of these
     BREAKS = [b for b in BREAKS if any(a in b[0] for a in sys.argv[1:])]
@@ -49,11 +52,11 @@ if sys.argv[1:]:        # only the breaks whose name holds one of these
 FRAMEWORKS = [x for f in ["Cocoa", "ApplicationServices", "Carbon", "ServiceManagement"] for x in ("-framework", f)]
 
 
-def attempt(name, old, new):
+def attempt(name, old, new, file="Setup.swift"):
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         shutil.copytree(root / "Sources", d / "Sources")
-        f = d / "Sources" / "Airchive" / "Setup.swift"
+        f = d / "Sources" / "Airchive" / file
         s = f.read_text()
         if s.count(old) != 1:
             return f"NOT FOUND ({s.count(old)} matches)"
@@ -70,8 +73,8 @@ def attempt(name, old, new):
 
 
 results = []
-for name, old, new in BREAKS:
-    what = attempt(name, old, new)
+for name, *rest in BREAKS:
+    what = attempt(name, *rest)
     results.append(what)
     print(what, "|", name, flush=True)
 missed = sum(w != "caught" for w in results)
