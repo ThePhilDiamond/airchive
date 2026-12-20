@@ -27,8 +27,3 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the app and run every check
         run: scripts/test.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Airchive-app
-          path: build/Airchive.app
-          retention-days: 14

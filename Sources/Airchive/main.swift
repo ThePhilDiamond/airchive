@@ -621,7 +621,7 @@ final class Transfer {
     }
 }
 
-// The recorder's rows, as the pane shows them. Its calls are in recorder/README.md.
+// The recorder's rows, as the pane shows them.
 extension Outcome {
     init(_ o: TransferOutcome) {
         switch o {

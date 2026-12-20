@@ -1,6 +1,6 @@
 import AppKit
 
-/// Saves the AirDrop transfers macOS logs. Use it from the main thread. See ../README.md.
+/// Saves the AirDrop transfers macOS logs. Use it from the main thread.
 final class Recorder {
     var onChange: () -> Void = {}       // saved rows changed
     var onStatus: () -> Void = {}       // isUpdating, lastUpdate, or lastError changed

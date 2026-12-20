@@ -1,0 +1,45 @@
+# On a version tag (v0.1), checks the tag matches Info.plist and CHANGELOG.md, runs every check, builds the app, and
+# publishes the GitHub release "Airchive 0.1" with its notes from CHANGELOG.md, the zipped app, and its checksum.
+# A release is made only on the maintainer's decision, by pushing the tag.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: xcode-27
+    # Releases are never cancelled by a newer run. Every check and the build take a few minutes.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag matches Info.plist and CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          plist=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+          [ "$v" = "$plist" ] || { echo "::error::tag $GITHUB_REF_NAME but Info.plist says $plist"; exit 1; }
+          grep -q "^## $v\$" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## $v' section"; exit 1; }
+      - name: Build the app and run every check
+        run: scripts/test.sh
+      - name: Zip the app
+        run: cd build && ditto -c -k --keepParent Airchive.app "Airchive-${GITHUB_REF_NAME}.zip" && shasum -a 256 "Airchive-${GITHUB_REF_NAME}.zip" > SHA256SUMS.txt
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v h="## $v" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md > build/notes.md
+          grep -q '^- ' build/notes.md || { echo "::error::CHANGELOG.md has no notes for $v"; exit 1; }
+          echo "" >> build/notes.md
+          echo "**Downloads:** \`Airchive-${GITHUB_REF_NAME}.zip\` is the app (ad hoc signed, not notarized: see the README's Quick start); \`SHA256SUMS.txt\` is its checksum." >> build/notes.md
+          echo "TITLE=Airchive $v" >> "$GITHUB_ENV"
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            build/Airchive-${{ github.ref_name }}.zip
+            build/SHA256SUMS.txt
+          name: ${{ env.TITLE }}
+          body_path: build/notes.md
+          prerelease: true

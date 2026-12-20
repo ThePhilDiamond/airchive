@@ -44,7 +44,7 @@ Write for someone who has never opened Terminal. Every step names where it happe
 - **Only the AirDrop window.** Airchive uses Accessibility only to find the AirDrop window and draw over it, and reads only AirDrop's lines in the system log.
 - **Everything stays on the Mac.** No network connections and no analytics.
 - **Unknown stays unknown.** A value macOS didn't log is shown as unknown, never as zero, an empty name, or a guess.
-- **Light on the Mac.** React to events instead of checking on a timer, and cost nothing while idle. Check it in Activity Monitor.
+- **Light on the Mac.** React to events where macOS sends them, keep any timer cheap and rare, and do no real work while the AirDrop window is closed. Check it in Activity Monitor.
 - **License-clean dependencies.** MIT, BSD, Apache-2.0, and similar only. No GPL, AGPL, or LGPL code linked into what ships, because it would stop Airchive from being offered under a commercial license. The project has no dependencies today. Anything taken from another project, even an approach, is credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with its license.
 - **No personal data in the repository.** Tests and examples use made-up names, files, and times, never a real history.
 - **Comments explain why.**

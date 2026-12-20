@@ -31,7 +31,7 @@ scripts/test.sh --breaks
 
 Also breaks each tested mechanism on purpose, one at a time, and checks that a test notices. It takes several minutes. Run it when you change how the recorder or the settings window works.
 
-The selftest checks that it leaves Airchive's own settings as they were.
+The selftest writes two test settings domains (`airchive.selftest` and `test.airchive`) to your `~/Library/Preferences` and deletes them when it ends. It reads Airchive's own settings and checks that it leaves them as they were. It doesn't read your history or the system log.
 
 ## The parts
 
