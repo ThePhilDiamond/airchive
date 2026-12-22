@@ -26,13 +26,13 @@ struct LogLine {
     static func microseconds(_ s: String) -> Int64? {
         let u = Array(s.utf8)
         guard u.count >= 31, u[4] == 45, u[7] == 45, u[10] == 32, u[13] == 58, u[16] == 58, u[19] == 46 else { return nil }
-        func n(_ a: Int, _ b: Int) -> Int64? {
+        func parseDigits(_ a: Int, _ b: Int) -> Int64? {
             var v: Int64 = 0
             for c in u[a..<b] { guard c >= 48, c <= 57 else { return nil }; v = v * 10 + Int64(c - 48) }
             return v
         }
-        guard let y = n(0, 4), let mo = n(5, 7), let d = n(8, 10), let h = n(11, 13), let mi = n(14, 16),
-              let sec = n(17, 19), let us = n(20, 26), u[26] == 43 || u[26] == 45, let oh = n(27, 29), let om = n(29, 31) else { return nil }
+        guard let y = parseDigits(0, 4), let mo = parseDigits(5, 7), let d = parseDigits(8, 10), let h = parseDigits(11, 13), let mi = parseDigits(14, 16),
+              let sec = parseDigits(17, 19), let us = parseDigits(20, 26), u[26] == 43 || u[26] == 45, let oh = parseDigits(27, 29), let om = parseDigits(29, 31) else { return nil }
         var t = tm()
         t.tm_year = Int32(y - 1900); t.tm_mon = Int32(mo - 1); t.tm_mday = Int32(d)
         t.tm_hour = Int32(h); t.tm_min = Int32(mi); t.tm_sec = Int32(sec)
@@ -68,12 +68,12 @@ enum LogReader {
     /// Calls `ended` soon after macOS logs the end of any AirDrop transfer, until the returned stop is called. `log stream`
     /// costs next to nothing while nothing is logged (measured 9 December 2026).
     static func watchEnds(_ ended: @escaping () -> Void) -> Watch {
-        watch(ended, run: "/usr/bin/log", ["stream", "--style", "ndjson", "--predicate",
+        watchProgram(ended, run: "/usr/bin/log", ["stream", "--style", "ndjson", "--predicate",
               #"subsystem == "com.apple.sharing" AND process == "sharingd" AND category == "AirDropNW" AND eventMessage CONTAINS ".transfers REMOVE ""#])
     }
 
     /// `watchEnds` with another program in place of `log stream`, for tests.
-    static func watch(_ ended: @escaping () -> Void, run program: String, _ arguments: [String]) -> Watch {
+    static func watchProgram(_ ended: @escaping () -> Void, run program: String, _ arguments: [String]) -> Watch {
         let p = Process(), out = Pipe(), reader = out.fileHandleForReading
         final class Flag { var on = false }
         let stopped = Flag()                            // read and set on the main thread

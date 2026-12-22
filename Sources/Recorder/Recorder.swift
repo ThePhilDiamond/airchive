@@ -73,7 +73,7 @@ final class Recorder {
     private func setTimer() {
         guard isStarted, !isUpdating else { return }        // a read sets it when it ends
         timer?.invalidate()
-        let wait = Self.left(until: due, now: now())
+        let wait = Self.timeLeft(until: due, now: now())
         let t = Timer(timeInterval: wait, repeats: false) { [weak self] _ in self?.update() }
         t.tolerance = wait / 10
         RunLoop.main.add(t, forMode: .common)
@@ -81,10 +81,10 @@ final class Recorder {
     }
 
     /// From waking or a clock change to the next read. What is left, not the whole wait again: a Mac that often wakes would never reach it.
-    static func left(until due: Date, now: Date) -> TimeInterval { min(max(due.timeIntervalSince(now), 1), 86_400) }
+    static func timeLeft(until due: Date, now: Date) -> TimeInterval { min(max(due.timeIntervalSince(now), 1), 86_400) }
 
     /// A day after the last read that worked; an hour if the last try failed; never at once, so a failure cannot loop.
-    static func wait(lastRead: Date?, failed: Bool, now: Date) -> TimeInterval {
+    static func nextReadDelay(lastRead: Date?, failed: Bool, now: Date) -> TimeInterval {
         if failed { return 3600 }
         let due = lastRead.map { min($0, now).addingTimeInterval(86_400).timeIntervalSince(now) } ?? 0
         return max(due, 60)
@@ -122,7 +122,7 @@ final class Recorder {
                     watchWhileUnderWay()
                 case .failure(let error): lastError = error.localizedDescription
                 }
-                due = now() + Self.wait(lastRead: try? store.lastRead(), failed: lastError != nil, now: now())
+                due = now() + Self.nextReadDelay(lastRead: try? store.lastRead(), failed: lastError != nil, now: now())
                 setTimer()
                 onStatus()
                 if again { again = false; update() }
@@ -133,7 +133,7 @@ final class Recorder {
     /// Reads what is new and waits for it. True if any saved row changed.
     func updateNow() throws -> Bool {
         let began = now()
-        let lines = try read(try store.nextRead(now: began))
+        let lines = try read(try store.nextReadStart(now: began))
         return try store.save(LogParser.transfers(lines), lines: lines.map(\.time), readBegan: began, now: now())
     }
 

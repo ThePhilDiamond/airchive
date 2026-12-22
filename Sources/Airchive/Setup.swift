@@ -41,18 +41,18 @@ final class MainAppLogin: LoginService {
 
 /// Lifetime of the one stored fact, `offeredKey`: set the first time Accessibility is allowed, when Airchive turns
 /// Open at login on once, or earlier if the person uses the switch first; cleared only by Uninstall. Read only by
-/// `firstRun`. After that the switch and System Settings' Login Items are the only ways it changes, so turning it off
+/// `turnOnOnce`. After that the switch and System Settings' Login Items are the only ways it changes, so turning it off
 /// anywhere stays off.
 enum LoginItem {
     static let offeredKey = "openAtLoginOffered"
     static var service: LoginService = MainAppLogin()
-    static func firstRun(_ defaults: UserDefaults = .standard) {
+    static func turnOnOnce(_ defaults: UserDefaults = .standard) {
         guard !defaults.bool(forKey: offeredKey) else { return }
         defaults.set(true, forKey: offeredKey)
         do { try service.register() } catch { log.error("open at login: \(error, privacy: .public)") }
     }
     /// Returns what macOS reports afterward, which is what the switch shows.
-    @discardableResult static func set(_ on: Bool, _ defaults: UserDefaults = .standard) -> Bool {
+    @discardableResult static func setOpenAtLogin(_ on: Bool, _ defaults: UserDefaults = .standard) -> Bool {
         defaults.set(true, forKey: offeredKey)
         do { if on { try service.register() } else { try service.unregister() } } catch { log.error("open at login: \(error, privacy: .public)") }
         return service.isOn
@@ -90,7 +90,7 @@ struct Uninstaller {
     /// Only the bundle this code runs from, and only Application Support/Airchive, are ever moved, and only when the
     /// app can be moved at all (not on a disk image, not run from a quarantine copy macOS made, not in a folder this
     /// account cannot change).
-    func check() throws {
+    func checkCanUninstall() throws {
         guard app.pathExtension == "app", Bundle(url: app)?.bundleIdentifier == identifier else { throw Refusal.notThisApp(app.path) }
         let parent = app.deletingLastPathComponent()
         let readOnly = (try? parent.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly ?? true
@@ -100,10 +100,10 @@ struct Uninstaller {
         }
     }
 
-    /// What it did, in order, for the log and the tests. Stops before touching anything if `check` fails. The app
+    /// What it did, in order, for the log and the tests. Stops before touching anything if `checkCanUninstall` fails. The app
     /// goes first: if it cannot be moved, nothing else has changed.
     @discardableResult func run() throws -> [String] {
-        try check()
+        try checkCanUninstall()
         var done: [String] = []
         do {
             try trash(app)
@@ -161,34 +161,34 @@ final class SetupView: NSView {
 
     /// Every piece of text shown, top to bottom, for the tests and the reading-level check.
     var texts: [String] {
-        func walk(_ v: NSView) -> [String] {
+        func collectTexts(_ v: NSView) -> [String] {
             if let t = v as? NSTextField { return t.isHidden ? [] : [t.stringValue] }
             if let b = v as? NSButton, !(v is NSSwitch) { return [b.title] }
-            return v.subviews.flatMap(walk)
+            return v.subviews.flatMap(collectTexts)
         }
-        return walk(stack)
+        return collectTexts(stack)
     }
     func button(_ title: String) -> NSButton? {
-        func walk(_ v: NSView) -> NSButton? { (v as? NSButton).flatMap { $0.title == title ? $0 : nil } ?? v.subviews.lazy.compactMap(walk).first }
-        return walk(stack)
+        func findButton(_ v: NSView) -> NSButton? { (v as? NSButton).flatMap { $0.title == title ? $0 : nil } ?? v.subviews.lazy.compactMap(findButton).first }
+        return findButton(stack)
     }
     var loginSwitch: NSSwitch? {
-        func walk(_ v: NSView) -> NSSwitch? { v as? NSSwitch ?? v.subviews.lazy.compactMap(walk).first }
-        return walk(stack)
+        func findSwitch(_ v: NSView) -> NSSwitch? { v as? NSSwitch ?? v.subviews.lazy.compactMap(findSwitch).first }
+        return findSwitch(stack)
     }
 
     private func rebuild() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         switch state.step {
-        case .main, .confirm: main()
-        case .finished: finished()
+        case .main, .confirm: buildMainScreen()
+        case .finished: buildFinishedScreen()
         }
         window?.setContentSize(fittingSize)
     }
 
     // MARK: Pieces
 
-    private func text(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
+    private func wrappingLabel(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
         let t = NSTextField(wrappingLabelWithString: s)
         t.font = .systemFont(ofSize: size, weight: weight)
         t.textColor = color
@@ -196,7 +196,7 @@ final class SetupView: NSView {
         t.isSelectable = false
         return t
     }
-    private func push(_ title: String, primary: Bool = false, red: Bool = false, _ action: Selector) -> NSButton {
+    private func pushButton(_ title: String, primary: Bool = false, red: Bool = false, _ action: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: action)
         b.bezelStyle = .push
         b.controlSize = .large
@@ -204,7 +204,7 @@ final class SetupView: NSView {
         if red { b.hasDestructiveAction = true; b.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .large))]) }
         return b
     }
-    private func link(_ title: String, red: Bool = false, _ action: Selector) -> NSButton {
+    private func linkButton(_ title: String, red: Bool = false, _ action: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: action)
         b.isBordered = false
         b.font = .systemFont(ofSize: 13)
@@ -213,8 +213,8 @@ final class SetupView: NSView {
         if red { b.hasDestructiveAction = true }
         return b
     }
-    private func full(_ v: NSView) { stack.addArrangedSubview(v); v.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48).isActive = true }
-    private func rule() { let line = NSBox(); line.boxType = .separator; full(line) }
+    private func addFullWidth(_ v: NSView) { stack.addArrangedSubview(v); v.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48).isActive = true }
+    private func addSeparator() { let line = NSBox(); line.boxType = .separator; addFullWidth(line) }
     private func row(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
         let r = NSStackView(views: views)
         r.orientation = .horizontal
@@ -223,10 +223,10 @@ final class SetupView: NSView {
         return r
     }
     /// Right-aligned buttons, the main one last.
-    private func buttons(_ views: [NSView]) {
+    private func addButtonRow(_ views: [NSView]) {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        full(row([spacer] + views))
+        addFullWidth(row([spacer] + views))
     }
 
     /// How a step is marked: numbered, never an empty circle, which reads as a choice to select.
@@ -253,15 +253,15 @@ final class SetupView: NSView {
 
     /// One step: its marker, "Step 1 of 2" in words, a heading, and, while not done, what it is for and its button.
     /// The step to do next shows all of that; a later one shows its first line, so the window is not a wall of text.
-    private func step(_ number: Int, of total: Int, mark: Mark, title: String, optional: Bool, lines: [String], button: NSButton?, doneWord: String) {
+    private func addStep(_ number: Int, of total: Int, mark: Mark, title: String, optional: Bool, lines: [String], button: NSButton?, doneWord: String) {
         let markView = Self.markView(mark, number: number, of: total)
         let done = mark == .done
-        let caption = text("Step \(number) of \(total)" + (optional ? ", optional" : ""), size: 11, weight: mark == .next ? .semibold : .regular,
+        let caption = wrappingLabel("Step \(number) of \(total)" + (optional ? ", optional" : ""), size: 11, weight: mark == .next ? .semibold : .regular,
                            color: mark == .next ? .labelColor : .secondaryLabelColor)
-        let heading = text(title, weight: .semibold)
+        let heading = wrappingLabel(title, weight: .semibold)
         var right: [NSView] = [caption, heading]
-        if done { right.append(text(doneWord, color: .secondaryLabelColor)) } else {
-            right += (mark == .next ? lines : Array(lines.prefix(1))).map { text($0, color: .secondaryLabelColor) }
+        if done { right.append(wrappingLabel(doneWord, color: .secondaryLabelColor)) } else {
+            right += (mark == .next ? lines : Array(lines.prefix(1))).map { wrappingLabel($0, color: .secondaryLabelColor) }
             if let button { right.append(button) }
         }
         let mark = markView
@@ -275,7 +275,7 @@ final class SetupView: NSView {
         r.orientation = .horizontal
         r.alignment = .top
         r.spacing = 10
-        full(r)
+        addFullWidth(r)
     }
 
     // MARK: Screens
@@ -294,28 +294,28 @@ final class SetupView: NSView {
     }
     static let profileNext = "macOS now shows it in Device Management. Select Airchive logging there, then select Install."
 
-    private func main() {
-        let name = text(Identity.name, size: 22, weight: .semibold)
+    private func buildMainScreen() {
+        let name = wrappingLabel(Identity.name, size: 22, weight: .semibold)
         name.setAccessibilityRole(.staticText)
         stack.addArrangedSubview(name)
         stack.setCustomSpacing(2, after: name)
-        stack.addArrangedSubview(text(Identity.line, color: .secondaryLabelColor))
-        full(text("Airchive keeps a list of what you send and receive with AirDrop. The list stays on this Mac."))
-        rule()
-        full(text(Self.intro(state), weight: .semibold))
-        step(1, of: 2, mark: state.accessibility ? .done : .next, title: "Allow Airchive in Accessibility", optional: false, lines: Self.accessibilityLines,
-             button: push("Open Accessibility Settings", primary: true, #selector(accessibility)), doneWord: "Allowed")
-        step(2, of: 2, mark: state.profile ? .done : state.accessibility ? .next : .later, title: "Show device names and file names", optional: true,
+        stack.addArrangedSubview(wrappingLabel(Identity.line, color: .secondaryLabelColor))
+        addFullWidth(wrappingLabel("Airchive keeps a list of what you send and receive with AirDrop. The list stays on this Mac."))
+        addSeparator()
+        addFullWidth(wrappingLabel(Self.intro(state), weight: .semibold))
+        addStep(1, of: 2, mark: state.accessibility ? .done : .next, title: "Allow Airchive in Accessibility", optional: false, lines: Self.accessibilityLines,
+             button: pushButton("Open Accessibility Settings", primary: true, #selector(openAccessibilitySettings)), doneWord: "Allowed")
+        addStep(2, of: 2, mark: state.profile ? .done : state.accessibility ? .next : .later, title: "Show device names and file names", optional: true,
              lines: Self.profileLines + (state.profileOpened ? [Self.profileNext] : []),
-             button: state.profileOpened ? push("Open Device Management", #selector(deviceManagement)) : push("Get the Profile", #selector(profile)), doneWord: "Installed")
-        rule()
+             button: state.profileOpened ? pushButton("Open Device Management", #selector(openDeviceManagement)) : pushButton("Get the Profile", #selector(getProfile)), doneWord: "Installed")
+        addSeparator()
         let toggle = NSSwitch()
         toggle.state = state.login ? .on : .off
         toggle.target = self
-        toggle.action = #selector(login(_:))
+        toggle.action = #selector(switchOpenAtLogin(_:))
         toggle.controlSize = .small
         toggle.setAccessibilityLabel("Open at login")
-        let words = NSStackView(views: [text("Open at login"), text("Airchive records transfers only while it is open.", size: 11, color: .secondaryLabelColor)])
+        let words = NSStackView(views: [wrappingLabel("Open at login"), wrappingLabel("Airchive records transfers only while it is open.", size: 11, color: .secondaryLabelColor)])
         words.orientation = .vertical
         words.alignment = .leading
         words.spacing = 2
@@ -324,15 +324,15 @@ final class SetupView: NSView {
         let loginRow = NSStackView(views: [words, spacer, toggle])
         loginRow.orientation = .horizontal
         loginRow.alignment = .centerY
-        full(loginRow)
-        if state.step == .confirm { confirm() } else {
-            stack.addArrangedSubview(link("Uninstall Airchive\u{2026}", red: true, #selector(askUninstall)))
-            if state.accessibility { buttons([push("Done", primary: true, #selector(done))]) }
+        addFullWidth(loginRow)
+        if state.step == .confirm { addUninstallQuestion() } else {
+            stack.addArrangedSubview(linkButton("Uninstall Airchive\u{2026}", red: true, #selector(askUninstall)))
+            if state.accessibility { addButtonRow([pushButton("Done", primary: true, #selector(finish))]) }
         }
     }
 
     /// Opens in place, under Open at login, in place of the Uninstall link.
-    private func confirm() {
+    private func addUninstallQuestion() {
         let box = NSBox()
         box.boxType = .custom
         box.cornerRadius = 8
@@ -344,26 +344,26 @@ final class SetupView: NSView {
         inner.alignment = .leading
         inner.spacing = 8
         let width = Self.width - 48 - 28
-        func t(_ s: String, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
-            let f = text(s, weight: weight, color: color)
+        func boxLabel(_ s: String, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
+            let f = wrappingLabel(s, weight: weight, color: color)
             f.preferredMaxLayoutWidth = width
             return f
         }
-        inner.addArrangedSubview(t("Uninstall Airchive?", weight: .semibold))
-        inner.addArrangedSubview(t(Self.uninstallBody(count: state.count)))
-        inner.addArrangedSubview(link("Export History First", #selector(export)))
-        if state.profile { inner.addArrangedSubview(t(Self.profileStays, color: .secondaryLabelColor)) }
+        inner.addArrangedSubview(boxLabel("Uninstall Airchive?", weight: .semibold))
+        inner.addArrangedSubview(boxLabel(Self.uninstallBody(count: state.count)))
+        inner.addArrangedSubview(linkButton("Export History First", #selector(exportHistoryFirst)))
+        if state.profile { inner.addArrangedSubview(boxLabel(Self.profileStays, color: .secondaryLabelColor)) }
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let cancel = push("Cancel", #selector(cancelUninstall))
+        let cancel = pushButton("Cancel", #selector(cancelUninstall))
         cancel.keyEquivalent = "\u{1b}"
-        let go = push("Uninstall", red: true, #selector(uninstall))   // no Return key: a reflex press cannot uninstall
+        let go = pushButton("Uninstall", red: true, #selector(uninstall))   // no Return key: a reflex press cannot uninstall
         let r = NSStackView(views: [spacer, cancel, go])
         r.orientation = .horizontal
         inner.addArrangedSubview(r)
         r.widthAnchor.constraint(equalTo: inner.widthAnchor).isActive = true
         box.contentView = inner
-        full(box)
+        addFullWidth(box)
     }
 
     static func uninstallBody(count: Int?) -> String {
@@ -372,28 +372,28 @@ final class SetupView: NSView {
     }
     static let profileStays = "The logging profile stays until you remove it. You can do that next."
 
-    private func finished() {
-        full(text("Airchive is uninstalled", size: 17, weight: .semibold))
-        full(text("Airchive and your history are in the Trash. You can restore them from the Trash until you empty it."))
+    private func buildFinishedScreen() {
+        addFullWidth(wrappingLabel("Airchive is uninstalled", size: 17, weight: .semibold))
+        addFullWidth(wrappingLabel("Airchive and your history are in the Trash. You can restore them from the Trash until you empty it."))
         if state.profile {
-            full(text("One step is left: remove the logging profile. In Device Management, select Airchive logging, then select the Remove button."))
-            buttons([push("Done", #selector(done)), push("Open Device Management", primary: true, #selector(deviceManagement))])
+            addFullWidth(wrappingLabel("One step is left: remove the logging profile. In Device Management, select Airchive logging, then select the Remove button."))
+            addButtonRow([pushButton("Done", #selector(finish)), pushButton("Open Device Management", primary: true, #selector(openDeviceManagement))])
         } else {
-            buttons([push("Done", primary: true, #selector(done))])
+            addButtonRow([pushButton("Done", primary: true, #selector(finish))])
         }
     }
 
     // MARK: Actions
 
-    @objc private func accessibility() { onAccessibility() }
-    @objc private func profile() { onProfile() }
-    @objc private func login(_ s: NSSwitch) { onLogin(s.state == .on) }
+    @objc private func openAccessibilitySettings() { onAccessibility() }
+    @objc private func getProfile() { onProfile() }
+    @objc private func switchOpenAtLogin(_ s: NSSwitch) { onLogin(s.state == .on) }
     @objc private func askUninstall() { state.step = .confirm }
     @objc private func cancelUninstall() { state.step = .main }
-    @objc private func export() { onExport() }
+    @objc private func exportHistoryFirst() { onExport() }
     @objc private func uninstall() { onUninstall() }
-    @objc private func deviceManagement() { onDeviceManagement() }
-    @objc private func done() { onDone() }
+    @objc private func openDeviceManagement() { onDeviceManagement() }
+    @objc private func finish() { onDone() }
 }
 
 // MARK: - Window and tests
@@ -432,10 +432,10 @@ final class SetupWindow: NSObject, NSWindowDelegate {
         s.profileOpened = view.state.profileOpened && !s.profile
         view.state = s
     }
-    func close() { window.orderOut(nil); stop() }
-    func windowWillClose(_ note: Notification) { stop() }
+    func close() { window.orderOut(nil); cleanUpAfterClose() }
+    func windowWillClose(_ note: Notification) { cleanUpAfterClose() }
     /// Closing ends an unanswered uninstall question, so the window opens next time on its main view.
-    private func stop() {
+    private func cleanUpAfterClose() {
         poll?.invalidate(); poll = nil
         if view.state.step == .confirm { view.state.step = .main }
         onClosed()
@@ -457,33 +457,33 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
     let suite = "airchive.selftest"
     let d = UserDefaults(suiteName: suite)!
     d.removePersistentDomain(forName: suite)
-    defer { forget(suite) }
+    defer { removeTestSettings(suite) }
     let fake = FakeLogin()
     let real = LoginItem.service
     LoginItem.service = fake
-    LoginItem.firstRun(d)
+    LoginItem.turnOnOnce(d)
     check(fake.isOn && fake.registers == 1, "open at login: turned on at the first allowed run")
-    LoginItem.set(false, d)
-    LoginItem.firstRun(d)
+    LoginItem.setOpenAtLogin(false, d)
+    LoginItem.turnOnOnce(d)
     check(!fake.isOn && fake.registers == 1, "open at login: once off, a later run leaves it off")
-    check(LoginItem.set(true, d) && fake.isOn, "open at login: the switch turns it back on")
+    check(LoginItem.setOpenAtLogin(true, d) && fake.isOn, "open at login: the switch turns it back on")
     let failing = FakeLogin()
     failing.fails = true
     LoginItem.service = failing
-    check(!LoginItem.set(true, d), "open at login: the switch shows what macOS reports when turning on fails")
+    check(!LoginItem.setOpenAtLogin(true, d), "open at login: the switch shows what macOS reports when turning on fails")
     let twice = FakeLogin()
     LoginItem.service = twice
     d.removePersistentDomain(forName: suite)
-    LoginItem.firstRun(d)
+    LoginItem.turnOnOnce(d)
     try? twice.unregister()
-    LoginItem.firstRun(d)
+    LoginItem.turnOnOnce(d)
     check(twice.registers == 1 && !twice.isOn, "open at login: the first run is remembered, so a second launch does not turn it on again")
     let early = FakeLogin()
     LoginItem.service = early
     d.removePersistentDomain(forName: suite)
-    LoginItem.set(true, d)
-    LoginItem.set(false, d)
-    LoginItem.firstRun(d)
+    LoginItem.setOpenAtLogin(true, d)
+    LoginItem.setOpenAtLogin(false, d)
+    LoginItem.turnOnOnce(d)
     check(!early.isOn, "open at login: turned off before Accessibility is allowed, it stays off")
     LoginItem.service = real
 
@@ -497,7 +497,7 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
     let plist: NSDictionary = ["CFBundleIdentifier": "test.airchive", "CFBundlePackageType": "APPL"]
     plist.write(to: contents.appendingPathComponent("Info.plist"), atomically: true)
     let ud = UserDefaults(suiteName: "test.airchive")!
-    defer { forget("test.airchive") }
+    defer { removeTestSettings("test.airchive") }
     ud.set(true, forKey: LoginItem.offeredKey)
     ud.set("x", forKey: "anotherSetting")
     var trashed: [String] = [], reset: [String] = []
@@ -571,9 +571,9 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
 
     // The window, state by state
     let v = SetupView()
-    func returns(_ v: SetupView) -> Int {
-        func walk(_ x: NSView) -> Int { ((x as? NSButton)?.keyEquivalent == "\r" ? 1 : 0) + x.subviews.map(walk).reduce(0, +) }
-        return walk(v)
+    func returnKeyCount(_ v: SetupView) -> Int {
+        func countReturnKeys(_ x: NSView) -> Int { ((x as? NSButton)?.keyEquivalent == "\r" ? 1 : 0) + x.subviews.map(countReturnKeys).reduce(0, +) }
+        return countReturnKeys(v)
     }
     v.state = SetupState(login: false)
     var t = v.texts
@@ -582,28 +582,28 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
           "window, first run: the next step says all it is for; the later step its first line")
     check(t.contains("To start using Airchive, finish these steps.") && t.contains("Step 1 of 2") && t.contains("Step 2 of 2, optional"),
           "window, first run: says these are the steps to start, numbered in words, the second optional")
-    func marks(_ v: SetupView) -> [String] {
-        func walk(_ x: NSView) -> [String] { (x.identifier.map { ["next", "later", "done"].contains($0.rawValue) ? [$0.rawValue] : [] } ?? []) + x.subviews.flatMap(walk) }
-        return walk(v)
+    func stepMarks(_ v: SetupView) -> [String] {
+        func collectMarks(_ x: NSView) -> [String] { (x.identifier.map { ["next", "later", "done"].contains($0.rawValue) ? [$0.rawValue] : [] } ?? []) + x.subviews.flatMap(collectMarks) }
+        return collectMarks(v)
     }
-    func spoken(_ v: SetupView) -> [String] {
-        func walk(_ x: NSView) -> [String] {
+    func spokenStepLabels(_ v: SetupView) -> [String] {
+        func collectSpoken(_ x: NSView) -> [String] {
             let mine = x.identifier.map { ["next", "later"].contains($0.rawValue) ? [x.accessibilityLabel() ?? ""] : ["done"].contains($0.rawValue) ? [(x as? NSImageView)?.image?.accessibilityDescription ?? ""] : [] } ?? []
-            return mine + x.subviews.flatMap(walk)
+            return mine + x.subviews.flatMap(collectSpoken)
         }
-        return walk(v)
+        return collectSpoken(v)
     }
-    check(marks(v) == ["next", "later"], "window, first run: step 1 marked next, step 2 later")
+    check(stepMarks(v) == ["next", "later"], "window, first run: step 1 marked next, step 2 later")
     func discs(_ x: NSView) -> [(Int, Bool)] { ((x as? NumberDisc).map { [($0.number, $0.isNext)] } ?? []) + x.subviews.flatMap(discs) }
     check(discs(v).map(\.0) == [1, 2] && discs(v).map(\.1) == [true, false], "window, first run: each step not done shows its number on a filled disc, not an empty circle")
-    check(spoken(v) == ["Step 1 of 2, not done", "Step 2 of 2, not done"], "window, first run: VoiceOver hears each step's number and that it is not done")
+    check(spokenStepLabels(v) == ["Step 1 of 2, not done", "Step 2 of 2, not done"], "window, first run: VoiceOver hears each step's number and that it is not done")
     check(v.loginSwitch?.state == .off, "window, first run: Open at login shows off until macOS has it on")
-    check(returns(v) == 1 && v.button("Open Accessibility Settings")?.keyEquivalent == "\r", "window, first run: one main button, Accessibility")
+    check(returnKeyCount(v) == 1 && v.button("Open Accessibility Settings")?.keyEquivalent == "\r", "window, first run: one main button, Accessibility")
     v.state = SetupState(accessibility: true)
     t = v.texts
     check(t.contains("Allowed") && !t.contains("Open Accessibility Settings") && t.contains("Get the Profile") && t.contains("Done"), "window, allowed: done, the profile offered, and Done")
-    check(returns(v) == 1 && v.button("Done")?.keyEquivalent == "\r", "window, allowed: one main button, Done")
-    check(marks(v) == ["done", "next"] && spoken(v) == ["Step 1 of 2, done", "Step 2 of 2, not done"], "window, allowed: step 1 a check, step 2 now next")
+    check(returnKeyCount(v) == 1 && v.button("Done")?.keyEquivalent == "\r", "window, allowed: one main button, Done")
+    check(stepMarks(v) == ["done", "next"] && spokenStepLabels(v) == ["Step 1 of 2, done", "Step 2 of 2, not done"], "window, allowed: step 1 a check, step 2 now next")
     check(v.texts.contains("Airchive is ready to use. Step 2 is optional.") && v.texts.contains(SetupView.profileLines[1]), "window, allowed: ready, step 2 optional and shown in full")
     check(v.loginSwitch?.state == .on, "window: the switch shows Open at login on")
     v.state = SetupState(accessibility: true, profileOpened: true)
@@ -612,11 +612,11 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
     v.state = SetupState(accessibility: true, profile: true)
     t = v.texts
     check(t.contains("Installed") && !t.contains(SetupView.profileLines[1]), "window, all done: the profile shows Installed, its words folded away")
-    check(marks(v) == ["done", "done"] && t.contains("Airchive is ready to use."), "window, all done: two checks, and ready")
+    check(stepMarks(v) == ["done", "done"] && t.contains("Airchive is ready to use."), "window, all done: two checks, and ready")
     func luminance(_ c: NSColor) -> Double {
         let r = c.usingColorSpace(.sRGB)!
-        func f(_ x: CGFloat) -> Double { let x = Double(x); return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
-        return 0.2126 * f(r.redComponent) + 0.7152 * f(r.greenComponent) + 0.0722 * f(r.blueComponent)
+        func linearize(_ x: CGFloat) -> Double { let x = Double(x); return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linearize(r.redComponent) + 0.7152 * linearize(r.greenComponent) + 0.0722 * linearize(r.blueComponent)
     }
     for name in [NSAppearance.Name.aqua, .darkAqua] {
         NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
@@ -628,7 +628,7 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
     t = v.texts
     check(t.contains("Uninstall Airchive?") && t.contains(SetupView.uninstallBody(count: 8)) && t.contains(SetupView.profileStays) && !t.contains("Uninstall Airchive\u{2026}"),
           "window, uninstall: asks in place, says what goes, and that the profile stays")
-    check(v.button("Uninstall")?.keyEquivalent == "" && v.button("Cancel")?.keyEquivalent == "\u{1b}" && returns(v) == 0,
+    check(v.button("Uninstall")?.keyEquivalent == "" && v.button("Cancel")?.keyEquivalent == "\u{1b}" && returnKeyCount(v) == 0,
           "window, uninstall: Return cannot uninstall; Escape cancels")
     v.state.profile = false
     check(!v.texts.contains(SetupView.profileStays), "window, uninstall: no profile line when none is installed")
@@ -642,7 +642,7 @@ func setupSelftest(_ check: (Bool, String) -> Void) {
 }
 
 /// Removes a test's settings file, which emptying the domain leaves behind.
-func forget(_ suite: String) {
+func removeTestSettings(_ suite: String) {
     UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
     let file = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Preferences/\(suite).plist")
     try? FileManager.default.removeItem(at: file)

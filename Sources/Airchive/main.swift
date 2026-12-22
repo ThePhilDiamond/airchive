@@ -42,7 +42,7 @@ let footerHeight: CGFloat = 62, headerLine: CGFloat = 80
 /// The History pane: the right half of AirDrop's content, between the toolbar and the footer, so the History button
 /// in the footer stays where it is. Its left edge moves right to clear "Use AirDrop as" and the name under it,
 /// when the columns still fit.
-func splitFrame(window w: CGRect, contentLeft: CGFloat?, top: CGFloat, headerRight: CGFloat? = nil) -> CGRect? {
+func paneFrame(window w: CGRect, contentLeft: CGFloat?, top: CGFloat, headerRight: CGFloat? = nil) -> CGRect? {
     let content = w.maxX - max(contentLeft ?? w.minX, w.minX)
     let width = max((content / 2).rounded(), 290)
     guard content >= width + 30, w.height - top - footerHeight >= 80 else { return nil }
@@ -72,29 +72,29 @@ func selftest() -> Never {
     check(buttonFrame(window: primary, menu: CGRect(x: 543, y: 470, width: 110, height: 22), size: size) == f, "room beside the menu")
     check(buttonFrame(window: primary, menu: CGRect(x: 780, y: 470, width: 100, height: 22), size: size) == nil, "no room beside the menu")
     check(buttonFrame(window: CGRect(x: 0, y: 0, width: 400, height: 300), menu: nil, size: size) == nil, "window too narrow")
-    let split = splitFrame(window: primary, contentLeft: 358, top: 52)
+    let split = paneFrame(window: primary, contentLeft: 358, top: 52)
     check(split == CGRect(x: 675, y: 522, width: 317, height: 332), "right half, above the footer")
     check(split.map(primary.contains) == true, "pane inside the window")
     check(split.map { !$0.intersects(f!) } == true, "pane never over the History button")
-    check(splitFrame(window: primary, contentLeft: nil, top: 52)?.width == 446, "no sidebar")
-    check(splitFrame(window: primary, contentLeft: -50, top: 52)?.width == 446, "sidebar edge outside the window")
-    check(splitFrame(window: primary, contentLeft: 600, top: 52)?.width == 290, "never narrower than its columns need")
-    check(splitFrame(window: primary, contentLeft: 672, top: 52) != nil && splitFrame(window: primary, contentLeft: 673, top: 52) == nil, "no room beside AirDrop")
-    func edge(_ headerRight: CGFloat) -> CGFloat? { splitFrame(window: CGRect(x: 0, y: 0, width: 707, height: 436), contentLeft: 266, top: 52, headerRight: headerRight)?.minX }
-    check(edge(433) == 445, "moves clear of AirDrop's own text")
-    check(edge(400) == 417, "stays put when the text is already clear")
-    check(edge(445) == 457 && edge(446) == 417, "but not past what the columns need")
-    check(splitFrame(window: CGRect(x: 0, y: 0, width: 892, height: 180), contentLeft: 250, top: 52) == nil, "window too short")
-    check(Export.field("Alice") == "Alice", "a plain name stays as it is")
-    check(Export.field("Ann, \"Mac\"\n2") == "\"Ann, \"\"Mac\"\"\n2\"", "commas, quotes and new lines stay in one cell")
-    check(Export.field("=1+1") == "'=1+1" && Export.field("@x,y") == "\"'@x,y\"", "a name cannot run as a formula")
+    check(paneFrame(window: primary, contentLeft: nil, top: 52)?.width == 446, "no sidebar")
+    check(paneFrame(window: primary, contentLeft: -50, top: 52)?.width == 446, "sidebar edge outside the window")
+    check(paneFrame(window: primary, contentLeft: 600, top: 52)?.width == 290, "never narrower than its columns need")
+    check(paneFrame(window: primary, contentLeft: 672, top: 52) != nil && paneFrame(window: primary, contentLeft: 673, top: 52) == nil, "no room beside AirDrop")
+    func paneLeftEdge(_ headerRight: CGFloat) -> CGFloat? { paneFrame(window: CGRect(x: 0, y: 0, width: 707, height: 436), contentLeft: 266, top: 52, headerRight: headerRight)?.minX }
+    check(paneLeftEdge(433) == 445, "moves clear of AirDrop's own text")
+    check(paneLeftEdge(400) == 417, "stays put when the text is already clear")
+    check(paneLeftEdge(445) == 457 && paneLeftEdge(446) == 417, "but not past what the columns need")
+    check(paneFrame(window: CGRect(x: 0, y: 0, width: 892, height: 180), contentLeft: 250, top: 52) == nil, "window too short")
+    check(Export.escapedField("Alice") == "Alice", "a plain name stays as it is")
+    check(Export.escapedField("Ann, \"Mac\"\n2") == "\"Ann, \"\"Mac\"\"\n2\"", "commas, quotes and new lines stay in one cell")
+    check(Export.escapedField("=1+1") == "'=1+1" && Export.escapedField("@x,y") == "\"'@x,y\"", "a name cannot run as a formula")
     let hidden = ["=\u{0301}1+1", "=\u{FE0F}1+1", "+\u{0300}1+1", "-\u{20E3}2", "@\u{0308}x"]
     // Checked as scalars: a joiner after the ' would join it into one Character, as the bug did with "=".
-    check(hidden.allSatisfy { Export.field($0).unicodeScalars.elementsEqual(("'" + $0).unicodeScalars) }, "a formula sign with a combining mark or variation selector after it is still caught")
+    check(hidden.allSatisfy { Export.escapedField($0).unicodeScalars.elementsEqual(("'" + $0).unicodeScalars) }, "a formula sign with a combining mark or variation selector after it is still caught")
     let behind = ["\u{200B}=1+1", "\u{FEFF}=1+1", "\u{200D}+1", " =1+1", "\u{00A0}-1", "\t1", "\r1"]
-    check(behind.allSatisfy { Export.field($0).unicodeScalars.drop { $0 == "\"" }.first == "'" }, "a formula sign behind spaces or invisible characters, and a leading tab or return, are caught")
-    check(Export.field("\u{00C9}mile's Mac") == "\u{00C9}mile's Mac" && Export.field("E\u{0301}mile") == "E\u{0301}mile" && Export.field("Ann-Marie") == "Ann-Marie"
-          && Export.field("\u{FF1D}1") == "\u{FF1D}1", "names with accents, a dash inside, or a full-width sign stay as they are")
+    check(behind.allSatisfy { Export.escapedField($0).unicodeScalars.drop { $0 == "\"" }.first == "'" }, "a formula sign behind spaces or invisible characters, and a leading tab or return, are caught")
+    check(Export.escapedField("\u{00C9}mile's Mac") == "\u{00C9}mile's Mac" && Export.escapedField("E\u{0301}mile") == "E\u{0301}mile" && Export.escapedField("Ann-Marie") == "Ann-Marie"
+          && Export.escapedField("\u{FF1D}1") == "\u{FF1D}1", "names with accents, a dash inside, or a full-width sign stay as they are")
     let day = Date(timeIntervalSince1970: 1_765_300_000)
     let csv = Export.csv([("Sent", [Transfer(files: 12, who: "Zo\u{eb}", when: day)]), ("Received", [Transfer(files: 1, who: "B", when: day + 60)])])
     let lines = csv.components(separatedBy: "\r\n")
@@ -117,15 +117,15 @@ func selftest() -> Never {
         check(history.lists.allSatisfy { $0.1.fitsWidth }, "every column fits at \(Int(width))")
         check(history.lists.allSatisfy { $0.1.width(of: "who") >= ceil(("MacBook Pro (7)" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 2 }, "a name like MacBook Pro (7) has room at \(Int(width))")
         check(history.tabs.frame.maxX + 4 <= history.clear.frame.minX && history.clear.frame.maxX <= history.export.frame.minX && history.export.frame.maxX <= history.close.frame.minX, "bar fits at \(Int(width))")
-        history.ask()
+        history.askToClear()
         v.layoutSubtreeIfNeeded()
         check(history.message.frame.maxX + 4 <= history.confirm.frame.minX && history.confirm.frame.maxX <= history.cancel.frame.minX, "question fits at \(Int(width))")
         check(!history.confirm.frame.intersects(history.clear.frame), "a double click on the trash clears nothing at \(Int(width))")
-        history.reset()
+        history.showUsualBar()
     }
-    history.ask()
+    history.askToClear()
     check(history.isAsking && !history.confirm.isHidden && history.tabs.isHidden && history.clear.isHidden, "the trash asks first")
-    history.reset()
+    history.showUsualBar()
     check(!history.isAsking && history.confirm.isHidden && !history.tabs.isHidden && history.clear.isEnabled, "cancel puts the bar back and keeps the history")
     history.clearHistory()
     check(history.lists.allSatisfy { $0.1.rows.isEmpty } && !history.clear.isEnabled && !history.export.isEnabled, "clear empties both tabs")
@@ -137,36 +137,36 @@ func selftest() -> Never {
     let mixed = Transfer(files: 12, who: "A", when: day, items: [.file(here), .file(there), .file(gone), .named("n.pdf"), .link("https://example.com")])
     let bare = Transfer(files: 4, who: "B", when: day + 60)
     let list = HistoryList(rows: [mixed, bare], who: "Recipient(s)")
-    func kinds() -> String {
+    func lineKinds() -> String {
         list.lines.map { line -> String in
             switch line { case .transfer(let t): return t.who ?? "?"; case .item(let i): return i.canShow ? "file" : i.isLink ? "link" : "dim"; case .note(let n): return n; case .showAll(let i): return "all\(i.count)" }
         }.joined(separator: " ")
     }
-    func wait() { let end = Date() + 0.5; while Date() < end { RunLoop.main.run(until: Date() + 0.02) } }
+    func runMainLoopBriefly() { let end = Date() + 0.5; while Date() < end { RunLoop.main.run(until: Date() + 0.02) } }
     var shown: [[String]] = []
     list.onShow = { shown.append($0.map(\.lastPathComponent)) }
-    check(kinds() == "B A", "rows start closed")
+    check(lineKinds() == "B A", "rows start closed")
     list.click(0)
-    check(kinds() == "B A", "a transfer with no names does not open")
+    check(lineKinds() == "B A", "a transfer with no names does not open")
     list.click(1)
-    check(kinds() == "B A file file file dim link Only 5 of 12 logged by macOS all3", "an open row lists what was recorded")
+    check(lineKinds() == "B A file file file dim link Only 5 of 12 logged by macOS all3", "an open row lists what was recorded")
     check(shown.isEmpty, "opening a row opens no windows")
-    wait()
-    check(kinds() == "B A file file dim dim link Only 5 of 12 logged by macOS all2", "a missing file dims once looked for")
-    list.click(2); wait()
-    list.click(4); list.click(5); list.click(6); list.click(7); wait()
+    runMainLoopBriefly()
+    check(lineKinds() == "B A file file dim dim link Only 5 of 12 logged by macOS all2", "a missing file dims once looked for")
+    list.click(2); runMainLoopBriefly()
+    list.click(4); list.click(5); list.click(6); list.click(7); runMainLoopBriefly()
     check(shown == [["here.txt"]], "only a file that is there shows in Finder")
-    list.click(8); wait()
+    list.click(8); runMainLoopBriefly()
     check(shown.last == ["here.txt", "there.txt"], "show all shows every file still there")
     if case .showAll(let items) = list.lines[8] { check(Line.showAllTitle(items) == "Show All in Finder (2 windows)", "and says how many windows") } else { check(false, "show all line") }
     try? FileManager.default.removeItem(atPath: there)
-    list.click(3); wait()
-    check(shown.count == 2 && kinds() == "B A file dim dim dim link Only 5 of 12 logged by macOS", "a file deleted since does not open Finder, and dims")
+    list.click(3); runMainLoopBriefly()
+    check(shown.count == 2 && lineKinds() == "B A file dim dim dim link Only 5 of 12 logged by macOS", "a file deleted since does not open Finder, and dims")
     list.sort(by: NSSortDescriptor(key: "who", ascending: true))
-    check(kinds() == "A file dim dim dim link Only 5 of 12 logged by macOS B", "sorting keeps an open row's files under it")
+    check(lineKinds() == "A file dim dim dim link Only 5 of 12 logged by macOS B", "sorting keeps an open row's files under it")
     check(Export.csv([("Sent", list.rows)]).components(separatedBy: "\r\n").count == 4, "export has one line a transfer, open or not")
     list.click(0)
-    check(kinds() == "A B", "clicking again closes it")
+    check(lineKinds() == "A B", "clicking again closes it")
     let second = Transfer(files: 1, who: "C", when: day + 120, items: [.file(here)])
     let pair = HistoryList(rows: [mixed, second], who: "Recipient(s)")
     pair.click(0); pair.click(2)
@@ -175,94 +175,94 @@ func selftest() -> Never {
     check(!mixed.isOpen && second.isOpen, "in either order")
     pair.click(0)
     check(!mixed.isOpen && !second.isOpen, "and it still closes by itself")
-    wait()
+    runMainLoopBriefly()
 
     let many = (0..<20).map { n in Transfer(files: 6, who: "P\(n)", when: day - Double(n), items: (0..<6).map { .file("\(here)\($0)") }) }
     let long = HistoryList(rows: many, who: "Recipient(s)")
     long.scroll.frame = NSRect(x: 0, y: 0, width: 280, height: 270)
     long.scroll.tile()
     let clip = long.scroll.contentView
-    func top(_ n: Int) -> CGFloat { long.rowTop(n) - clip.bounds.minY }
+    func lineTopInView(_ n: Int) -> CGFloat { long.rowTop(n) - clip.bounds.minY }
     check(clip.bounds.minY == 0 && clip.frame.minY == 28, "the first row starts right under the titles")
     // Transfer 8 open: lines 9 to 14 are its files, 15 is Show All, 16 is transfer 9.
     long.click(8)
     clip.scroll(to: NSPoint(x: 0, y: 450))
     check(clip.frame.minY == 28, "scrolled rows stop at the titles")
-    let spot = top(16)
+    let spot = lineTopInView(16)
     long.click(16)
-    check(many[9].isOpen && !many[8].isOpen && abs(top(9) - spot) < 1, "the clicked row stays under the pointer when one above it closes")
+    check(many[9].isOpen && !many[8].isOpen && abs(lineTopInView(9) - spot) < 1, "the clicked row stays under the pointer when one above it closes")
     clip.scroll(to: NSPoint(x: 0, y: long.rowBottom(long.lines.count - 1) - clip.bounds.height))
     long.click(9)
     check(!many[9].isOpen && clip.bounds.minY >= 0 && clip.bounds.maxY <= long.rowBottom(long.lines.count - 1) + 4.5, "closing the last open row leaves no gap below")
 
-    list.click(0); list.clear(); wait()
+    list.click(0); list.clear(); runMainLoopBriefly()
     check(list.lines.isEmpty, "clear empties an open list, and a late look does not bring it back")
     list.click(0); list.click(-1)
-    check(Item.file(gone).look() == ENOENT && Item.file(here).look() == 0, "looking tells there from gone")
-    let odd = Item.file(here); odd.note(EPERM)
+    check(Item.file(gone).checkOnDisk() == ENOENT && Item.file(here).checkOnDisk() == 0, "looking tells there from gone")
+    let odd = Item.file(here); odd.recordCheck(EPERM)
     check(odd.canShow, "a refusal from macOS is not taken for a missing file")
     try? FileManager.default.removeItem(at: folder)
 
     // Rows arriving while the pane is open
-    func t(_ id: Int, _ who: String? = "W", files: Int? = 1, _ outcome: Outcome = .completed, at: Double? = nil, items: Int = 3) -> Transfer {
+    func makeTransfer(_ id: Int, _ who: String? = "W", files: Int? = 1, _ outcome: Outcome = .completed, at: Double? = nil, items: Int = 3) -> Transfer {
         Transfer(id: "\(id)", files: files, who: who, when: day + (at ?? Double(id) * 60), outcome: outcome, items: (0..<items).map { .named("f\($0)") })
     }
-    func fresh(_ ids: Range<Int>) -> [Transfer] { ids.map { t($0) } }
+    func makeTransfers(_ ids: Range<Int>) -> [Transfer] { ids.map { makeTransfer($0) } }
     let live = HistoryList(rows: [], who: "Sender"), port = live.scroll.contentView
     live.scroll.frame = NSRect(x: 0, y: 0, width: 280, height: 270)
     live.scroll.tile()
-    func at(_ id: Int) -> CGFloat? { live.lines.firstIndex { if case .transfer(let x) = $0 { return x.id == "\(id)" } else { return false } }.map { live.rowTop($0) - port.bounds.minY } }
+    func transferTopInView(_ id: Int) -> CGFloat? { live.lines.firstIndex { if case .transfer(let x) = $0 { return x.id == "\(id)" } else { return false } }.map { live.rowTop($0) - port.bounds.minY } }
     func openIDs() -> [String] { live.rows.filter(\.isOpen).map(\.id) }
-    live.update(fresh(0..<20))
+    live.update(makeTransfers(0..<20))
     check(live.rows.first?.id == "19" && live.rows.count == 20, "rows arrive, newest first")
-    live.update(fresh(0..<21))
-    check(at(20) == 0 && port.bounds.minY == 0, "at the top with nothing open, a new row shows")
+    live.update(makeTransfers(0..<21))
+    check(transferTopInView(20) == 0 && port.bounds.minY == 0, "at the top with nothing open, a new row shows")
     let kept = live.rows[5]
-    live.update(fresh(0..<21))
+    live.update(makeTransfers(0..<21))
     check(live.rows[5] === kept, "reading the same rows again changes nothing")
     port.scroll(to: NSPoint(x: 0, y: 140))
-    let before = at(12)
-    live.update(fresh(0..<24))
-    check(before != nil && abs(at(12)! - before!) < 1, "scrolled down, what is in view stays put")
+    let before = transferTopInView(12)
+    live.update(makeTransfers(0..<24))
+    check(before != nil && abs(transferTopInView(12)! - before!) < 1, "scrolled down, what is in view stays put")
     live.click(live.lines.firstIndex { if case .transfer(let x) = $0 { return x.id == "10" } else { return false } }!)
-    wait()
-    let held = at(10)
-    live.update(fresh(0..<30))
-    check(openIDs() == ["10"] && abs(at(10)! - held!) < 1, "the open row stays open, and where it is")
-    var changed = fresh(0..<30)
-    changed[10] = t(10, "Renamed", files: 9, .declined)
+    runMainLoopBriefly()
+    let held = transferTopInView(10)
+    live.update(makeTransfers(0..<30))
+    check(openIDs() == ["10"] && abs(transferTopInView(10)! - held!) < 1, "the open row stays open, and where it is")
+    var changed = makeTransfers(0..<30)
+    changed[10] = makeTransfer(10, "Renamed", files: 9, .declined)
     live.update(changed)
     check(openIDs() == ["10"] && live.rows.first { $0.id == "10" }?.outcome == .declined, "an open row that changes stays open with its new values")
-    wait()
+    runMainLoopBriefly()
     let others = live.rows.filter { $0.id != "11" }
-    var only = fresh(0..<30)
-    only[10] = t(10, "Renamed", files: 9, .declined)
-    only[11] = t(11, "W", .canceled)
+    var only = makeTransfers(0..<30)
+    only[10] = makeTransfer(10, "Renamed", files: 9, .declined)
+    only[11] = makeTransfer(11, "W", .canceled)
     live.update(only)
     check(live.rows.first { $0.id == "11" }?.outcome == .canceled, "a change of outcome alone shows")
     check(live.rows.filter { $0.id != "11" }.elementsEqual(others, by: ===), "and leaves every other row as it was")
     live.update(changed)
     live.sort(by: NSSortDescriptor(key: "who", ascending: true))
-    changed.append(t(99, "Aaron"))
+    changed.append(makeTransfer(99, "Aaron"))
     live.update(changed)
     check(live.rows.first?.who == "Aaron" && live.rows[1].who == "Renamed", "the chosen sort holds")
     live.update(Array(changed.dropFirst(11)))
     check(openIDs().isEmpty && live.rows.count == 20, "a row that expires goes, open or not")
-    changed = fresh(0..<30)
-    changed[10] = t(10, items: 0)
-    live.update(fresh(0..<30))
+    changed = makeTransfers(0..<30)
+    changed[10] = makeTransfer(10, items: 0)
+    live.update(makeTransfers(0..<30))
     live.click(live.lines.firstIndex { if case .transfer(let x) = $0 { return x.id == "10" } else { return false } }!)
     live.update(changed)
     check(openIDs().isEmpty, "an open row left with nothing to list closes")
     live.update([])
     check(live.rows.isEmpty && live.lines.isEmpty && port.bounds.minY == 0, "every row can go")
-    wait()
+    runMainLoopBriefly()
 
     // Gray only where a word says why
     for layout in [Layout.symbol, .word] {
         HistoryList.layout = layout
         let g = HistoryList(rows: [], who: "Sender")
-        g.update([t(1, nil, files: nil, .completed, at: 0), t(2, "B", .declined, at: -60), t(3, "C", .unknown, at: -120)])
+        g.update([makeTransfer(1, nil, files: nil, .completed, at: 0), makeTransfer(2, "B", .declined, at: -60), makeTransfer(3, "C", .unknown, at: -120)])
         let who = (0..<3).map { g.texts($0, "who") }, files = g.texts(0, "files")
         if layout == .word {
             check(who[0].map(\.0) == ["Unnamed device", "Delivered"] && who[0].allSatisfy { !$0.1 } && !files[0].1, "words: a missing value is not grayed, and a completed row says Delivered")
@@ -289,7 +289,7 @@ func selftest() -> Never {
     marks.update(each.map(\.0))
     let words = ["Delivered", "Received", "Declined", "Canceled", "Failed", "Not accepted", "Incomplete", "Sending\u{2026}", "Receiving\u{2026}"]
     for (i, (t, symbol, tip)) in each.enumerated() {
-        let m = marks.mark(i), w = marks.word(i), name = tip.prefix(while: { $0 != ":" })
+        let m = marks.statusSymbol(i), w = marks.statusWord(i), name = tip.prefix(while: { $0 != ":" })
         check(marks.rows[i] === t && m.symbol == symbol && m.tip == tip && m.spoken == tip, "\(name): shows \(symbol), and says so on hover and to VoiceOver")
         check(w?.text == words[i], "\(name): the word \(words[i]) under the name")
         check(w?.color != nil && w?.color == m.color && m.color == t.status(at: day + 10).color, "\(name): symbol and word share one color")
@@ -302,7 +302,7 @@ func selftest() -> Never {
     stack.clock = { day + 10 }
     stack.update(each.map(\.0))
     for (i, (t, symbol, tip)) in each.enumerated() {
-        let m = stack.mark(i), w = stack.word(i), name = tip.prefix(while: { $0 != ":" })
+        let m = stack.statusSymbol(i), w = stack.statusWord(i), name = tip.prefix(while: { $0 != ":" })
         check(m.symbol == symbol && m.tip == tip && m.spoken == tip, "stacked, \(name): shows \(symbol), and says so on hover and to VoiceOver")
         check(w?.text == words[i], "stacked, \(name): the word \(words[i]) under the name")
         check(w?.color != nil && w?.color == m.color && m.color == t.status(at: day + 10).color, "stacked, \(name): symbol and word share one color")
@@ -320,12 +320,12 @@ func selftest() -> Never {
     HistoryList.layout = .symbol
     let plain = HistoryList(rows: [], who: "Recipient(s)")
     plain.update([each[2].0])
-    check(plain.texts(0, "who").map(\.0) == ["A"] && plain.mark(0).symbol == "xmark.circle", "symbols alone: no word under the name")
+    check(plain.texts(0, "who").map(\.0) == ["A"] && plain.statusSymbol(0).symbol == "xmark.circle", "symbols alone: no word under the name")
 
     // Contrast: each color against the pane, light and dark, at 4.5 to 1 or more
     func luminance(_ v: UInt32) -> Double {
-        func lin(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(Double(v >> 16 & 0xFF) / 255) + 0.7152 * lin(Double(v >> 8 & 0xFF) / 255) + 0.0722 * lin(Double(v & 0xFF) / 255)
+        func linearize(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linearize(Double(v >> 16 & 0xFF) / 255) + 0.7152 * linearize(Double(v >> 8 & 0xFF) / 255) + 0.0722 * linearize(Double(v & 0xFF) / 255)
     }
     func contrast(_ a: UInt32, _ b: UInt32) -> Double { let (x, y) = (luminance(a), luminance(b)); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
     // Light pane: Finder's white content under the frost, down to a light gray. Dark: 46,49,49 measured in Finder's dark AirDrop window, with room either side.
@@ -347,12 +347,12 @@ func selftest() -> Never {
     running.update([Transfer(id: "r", files: 1, who: "A", when: day, outcome: .unknown, hasEnded: false)])
     check(running.hasUnderWay && running.texts(0, "who").map(\.0).last == "Sending\u{2026}", "a send under way says Sending")
     running.clock = { day + Transfer.underWayLimit + 1 }
-    running.tick()
+    running.refreshUnderWay()
     check(!running.hasUnderWay && running.texts(0, "who").map(\.0).last == "Incomplete", "past the limit it is redrawn as Incomplete")
     HistoryList.layout = .symbol
 
     // Values macOS did not log
-    let blanks = [t(1, nil, files: nil, .unknown, at: 0), t(2, "B", files: 0, at: 0), t(3, nil, files: 5, .noAnswer, at: 0)]
+    let blanks = [makeTransfer(1, nil, files: nil, .unknown, at: 0), makeTransfer(2, "B", files: 0, at: 0), makeTransfer(3, nil, files: 5, .noAnswer, at: 0)]
     live.update(blanks)
     for (key, up, want) in [("files", true, "123".map(String.init)), ("who", true, ["2", "1", "3"])] {
         live.sort(by: NSSortDescriptor(key: key, ascending: up))
@@ -364,48 +364,48 @@ func selftest() -> Never {
     let unknowns = Export.csv([("Sent", blanks)])
     check(unknowns.contains("Sent,Not logged,Unnamed device,") && unknowns.contains(",Incomplete\r\n") && unknowns.contains("Sent,0,B,") && unknowns.contains(",Not accepted\r\n") && !unknowns.lowercased().contains("unknown"), "export says what was not logged, never unknown, and keeps a real zero")
     // How each transfer reads
-    func st(_ o: Outcome, received: Bool = false, ended: Bool = true, ago: Double = 60) -> Status {
+    func statusFor(_ o: Outcome, received: Bool = false, ended: Bool = true, ago: Double = 60) -> Status {
         Transfer(files: 1, who: "A", when: day, outcome: o, isReceived: received, hasEnded: ended).status(at: day + ago)
     }
-    check(st(.completed) == .delivered && st(.completed, received: true) == .received && st(.declined) == .declined && st(.canceled) == .canceled
-          && st(.failed) == .failed && st(.noAnswer) == .notAccepted, "every outcome has its own status")
-    check(st(.unknown, ended: false) == .sending && st(.unknown, received: true, ended: false) == .receiving, "a transfer not seen to end, and recent, is under way")
-    check(st(.unknown, ended: false, ago: Transfer.underWayLimit - 1) == .sending && st(.unknown, ended: false, ago: Transfer.underWayLimit) == .incomplete, "until the limit, then incomplete")
-    check(st(.unknown) == .incomplete && st(.unknown, ended: false, ago: -3600) == .incomplete, "an ended one, or one dated ahead of the clock, is incomplete")
-    check(st(.declined, ended: false) == .declined, "a known outcome wins over a missing end")
+    check(statusFor(.completed) == .delivered && statusFor(.completed, received: true) == .received && statusFor(.declined) == .declined && statusFor(.canceled) == .canceled
+          && statusFor(.failed) == .failed && statusFor(.noAnswer) == .notAccepted, "every outcome has its own status")
+    check(statusFor(.unknown, ended: false) == .sending && statusFor(.unknown, received: true, ended: false) == .receiving, "a transfer not seen to end, and recent, is under way")
+    check(statusFor(.unknown, ended: false, ago: Transfer.underWayLimit - 1) == .sending && statusFor(.unknown, ended: false, ago: Transfer.underWayLimit) == .incomplete, "until the limit, then incomplete")
+    check(statusFor(.unknown) == .incomplete && statusFor(.unknown, ended: false, ago: -3600) == .incomplete, "an ended one, or one dated ahead of the clock, is incomplete")
+    check(statusFor(.declined, ended: false) == .declined, "a known outcome wins over a missing end")
     check(Status.incomplete.tip.contains("log how this ended") && Status.sending.tip == "Sending" && Status.declined.tip == "Declined", "hovering says what each means")
     check(Export.csv([("Sent", [Transfer(files: 1, who: "A", when: day, outcome: .unknown, hasEnded: false)])], now: day + 5).contains(",In progress\r\n"), "export says a transfer is in progress")
-    check(Transfer.kind("MacBookPro18,2") == "MacBook Pro" && Transfer.kind("Mac14,2") == "Mac" && Transfer.kind("iPhone15,3") == "iPhone" && Transfer.kind("MacBook Pro") == "MacBook Pro"
-          && Transfer.kind("Watch6,1") == "Apple Watch" && Transfer.kind("Zz9,1") == nil && Transfer.kind(" ") == nil, "a model identifier becomes the kind of device, or nothing")
+    check(Transfer.deviceKind("MacBookPro18,2") == "MacBook Pro" && Transfer.deviceKind("Mac14,2") == "Mac" && Transfer.deviceKind("iPhone15,3") == "iPhone" && Transfer.deviceKind("MacBook Pro") == "MacBook Pro"
+          && Transfer.deviceKind("Watch6,1") == "Apple Watch" && Transfer.deviceKind("Zz9,1") == nil && Transfer.deviceKind(" ") == nil, "a model identifier becomes the kind of device, or nothing")
     check(Transfer(files: 1, who: nil, model: "MacBookPro18,2", when: day).shownName == "MacBook Pro" && Transfer(files: 1, who: nil, model: "Zz9,1", when: day).shownName == "Unnamed device", "and that is what shows for a missing name")
     let duplicate = Item.copy("a.txt")
     check(!duplicate.canShow && duplicate.detail == "Original location not logged by macOS", "a temporary copy is listed, not opened")
 
     let quiet = HistoryView(), pane = quiet.view
-    func lay() { pane.frame = NSRect(x: 0, y: 0, width: 288, height: 322); pane.layoutSubtreeIfNeeded() }
-    lay()
+    func layOutPane() { pane.frame = NSRect(x: 0, y: 0, width: 288, height: 322); pane.layoutSubtreeIfNeeded() }
+    layOutPane()
     let full = quiet.lists[0].1.scroll.frame
     check(quiet.empty.stringValue == "No history yet" && !quiet.empty.isHidden, "an empty history says so")
-    quiet.show(notice: HistoryView.notice(profileMissing: true, error: nil)); lay()
+    quiet.show(notice: HistoryView.noticeText(profileMissing: true, error: nil)); layOutPane()
     check(quiet.noticeHeight > 30 && abs(quiet.lists[0].1.scroll.frame.minY - quiet.noticeHeight) < 1, "a missing profile shows a notice, clear of the list")
-    quiet.show(notice: HistoryView.notice(profileMissing: false, error: nil)); quiet.show(sent: [], received: [t(1)]); lay()
+    quiet.show(notice: HistoryView.noticeText(profileMissing: false, error: nil)); quiet.show(sent: [], received: [makeTransfer(1)]); layOutPane()
     check(quiet.noticeHeight == 0 && quiet.lists[0].1.scroll.frame == full, "and the notice goes when the profile comes")
     check(quiet.empty.stringValue == "No files sent yet" && !quiet.empty.isHidden, "one empty tab says so")
     quiet.tabs.selectedSegment = 1; quiet.switchTab()
     check(quiet.empty.isHidden, "a tab with rows does not")
     var told = 0
     quiet.onClear = { told += 1 }
-    quiet.ask()
-    quiet.show(sent: [t(2)], received: [t(1)])
+    quiet.askToClear()
+    quiet.show(sent: [makeTransfer(2)], received: [makeTransfer(1)])
     check(quiet.isAsking && told == 0, "a row arriving leaves the question up")
     quiet.clearHistory()
     check(told == 1, "clear tells the recorder")
-    quiet.show(sent: [t(2)], received: [t(1)])
+    quiet.show(sent: [makeTransfer(2)], received: [makeTransfer(1)])
     quiet.onClear = { throw CocoaError(.fileWriteNoPermission) }
-    quiet.ask(); quiet.clearHistory()
+    quiet.askToClear(); quiet.clearHistory()
     check(quiet.lists[0].1.rows.count == 1 && quiet.message.stringValue.contains("clear history") && !quiet.isAsking, "a clear that fails keeps the rows and says so")
-    quiet.reset()
-    check(HistoryView.notice(profileMissing: true, error: "x")?.contains("failed") == true, "a failed read is said before a missing profile")
+    quiet.showUsualBar()
+    check(HistoryView.noticeText(profileMissing: true, error: "x")?.contains("failed") == true, "a failed read is said before a missing profile")
 
     // From the recorder
     var first = TransferRecord(id: "1", direction: .sent, start: day), other = TransferRecord(id: "2", direction: .sent, start: day)
@@ -416,26 +416,26 @@ func selftest() -> Never {
     (stranger.model, stranger.contactID) = ("MacBookPro18,2", "C1")
     var newer = mac
     newer = TransferRecord(id: "m4", direction: .received, start: day + 30); (newer.deviceID, newer.name) = ("D1", "Renamed Mac")
-    let lent = Transfer.all([declined, stranger, mac], keeping: [], names: Transfer.names([declined, stranger, mac]))
+    let lent = Transfer.fromRecords([declined, stranger, mac], keeping: [], names: Transfer.deviceNames([declined, stranger, mac]))
     check(lent[0].who == "Ada's Mac" && lent[0].isNameLent && lent[1].shownName == "MacBook Pro" && !lent[1].isNameLent && !lent[2].isNameLent,
           "a missing name comes from the same device ID only, never the same model or contact card")
-    check(Transfer.names([mac, newer, declined])["D1"] == "Renamed Mac", "the newest name the device gave wins, from either tab")
-    let relent = Transfer.all([declined], keeping: lent, names: Transfer.names([declined, newer]))
+    check(Transfer.deviceNames([mac, newer, declined])["D1"] == "Renamed Mac", "the newest name the device gave wins, from either tab")
+    let relent = Transfer.fromRecords([declined], keeping: lent, names: Transfer.deviceNames([declined, newer]))
     check(relent[0] !== lent[0] && relent[0].who == "Renamed Mac", "a row is made again when the name it borrows changes")
-    check(Transfer.all([declined], keeping: lent, names: Transfer.names([declined, mac]))[0] === lent[0], "and kept when it does not")
-    let made = Transfer.all([first, other], keeping: [])
+    check(Transfer.fromRecords([declined], keeping: lent, names: Transfer.deviceNames([declined, mac]))[0] === lent[0], "and kept when it does not")
+    let made = Transfer.fromRecords([first, other], keeping: [])
     other.outcome = .declined
-    let again = Transfer.all([first, other], keeping: made)
+    let again = Transfer.fromRecords([first, other], keeping: made)
     check(again[0] === made[0] && again[1] !== made[1] && again[1].outcome == .declined, "only a changed record is made again")
-    func record(files: Int?, links: Int?, name: String? = nil, model: String? = nil, _ outcome: TransferOutcome = .completed, _ list: [TransferFile] = []) -> Transfer {
+    func transferFromRecord(files: Int?, links: Int?, name: String? = nil, model: String? = nil, _ outcome: TransferOutcome = .completed, _ list: [TransferFile] = []) -> Transfer {
         var r = TransferRecord(id: "r", direction: .sent, start: day)
         (r.outcome, r.fileCount, r.linkCount, r.name, r.model, r.files) = (outcome, files, links, name, model, list)
         return Transfer(r)
     }
-    check(record(files: nil, links: nil).files == nil && record(files: 2, links: nil).files == 2 && record(files: 2, links: 1).files == 3 && record(files: nil, links: 1).files == 1 && record(files: 0, links: 0).files == 0, "files and links share a count, and unknown stays unknown")
-    check(record(files: 1, links: nil, name: "", model: "").shownName == "Unnamed device" && record(files: 1, links: nil, model: "MacBook Pro").shownName == "MacBook Pro" && record(files: 1, links: nil, name: "Ann", model: "x").shownName == "Ann", "with no name, the kind of device, or Unnamed device")
+    check(transferFromRecord(files: nil, links: nil).files == nil && transferFromRecord(files: 2, links: nil).files == 2 && transferFromRecord(files: 2, links: 1).files == 3 && transferFromRecord(files: nil, links: 1).files == 1 && transferFromRecord(files: 0, links: 0).files == 0, "files and links share a count, and unknown stays unknown")
+    check(transferFromRecord(files: 1, links: nil, name: "", model: "").shownName == "Unnamed device" && transferFromRecord(files: 1, links: nil, model: "MacBook Pro").shownName == "MacBook Pro" && transferFromRecord(files: 1, links: nil, name: "Ann", model: "x").shownName == "Ann", "with no name, the kind of device, or Unnamed device")
     check([TransferOutcome.completed, .declined, .cancelled, .failed, .noAnswer, .unknown].map { Outcome($0).rawValue } == ["Completed", "Declined", "Canceled", "Failed", "Not accepted", "Incomplete"], "every outcome carries over")
-    let carried = record(files: 3, links: nil, .completed, [TransferFile(name: "a", folder: "/x"), TransferFile(name: "b", folder: "/var/folders/ab/T/TemporaryItems"), TransferFile(name: "c", folder: nil)]).items
+    let carried = transferFromRecord(files: 3, links: nil, .completed, [TransferFile(name: "a", folder: "/x"), TransferFile(name: "b", folder: "/var/folders/ab/T/TemporaryItems"), TransferFile(name: "c", folder: nil)]).items
     check(carried[0].path == "/x/a" && carried[0].canShow && !carried[1].canShow && carried[1].isCopy && !carried[2].canShow && carried[2].detail == "Location not logged by macOS", "only a file with its own location can be shown")
 
     let escape = EscapeKey()
@@ -482,13 +482,13 @@ final class Item {
     }
 
     /// Looks for the file without opening it or its folder. Returns the error, or 0.
-    func look() -> Int32 {
+    func checkOnDisk() -> Int32 {
         guard let path else { return 0 }
         var info = stat()
         return lstat(path, &info) == 0 ? 0 : errno
     }
     /// Anything but "no such file" proves nothing, so the file stays clickable.
-    func note(_ error: Int32) { isGone = error == ENOENT || error == ENOTDIR }
+    func recordCheck(_ error: Int32) { isGone = error == ENOENT || error == ENOTDIR }
 }
 
 /// What a row says about how a transfer went: macOS's outcome, read with its direction and whether it has ended.
@@ -533,9 +533,9 @@ enum Status: Equatable {
             .notAccepted: (0x7B3FB8, 0xD0A8FF),                                     // purple
             .canceled: (0x5E5E63, 0xB9B9BD), .incomplete: (0x5E5E63, 0xB9B9BD),    // gray
         ]
-        func rgb(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1) }
+        func colorFromHex(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1) }
         return pairs.mapValues { light, dark in
-            (light, dark, NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? rgb(dark) : rgb(light) })
+            (light, dark, NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? colorFromHex(dark) : colorFromHex(light) })
         }
     }()
     /// Dimmed, in the layout with a word under every name: it did not go through.
@@ -592,7 +592,7 @@ final class Transfer {
         if source == nil { self.items = items }
     }
     /// The name; or the kind of device, if only that was logged.
-    var shownName: String { who ?? model.flatMap(Self.kind) ?? "Unnamed device" }
+    var shownName: String { who ?? model.flatMap(Self.deviceKind) ?? "Unnamed device" }
 
     /// How long a transfer with no logged end counts as under way. Past it, it is incomplete.
     static let underWayLimit: TimeInterval = 30 * 60
@@ -611,7 +611,7 @@ final class Transfer {
 
     /// The kind of device in words, from an Apple model identifier such as "MacBookPro18,2". Words pass through; an
     /// identifier not in the list gives nil, never a guess.
-    static func kind(_ model: String) -> String? {
+    static func deviceKind(_ model: String) -> String? {
         let m = model.trimmingCharacters(in: .whitespaces)
         guard !m.isEmpty else { return nil }
         guard let digit = m.firstIndex(where: \.isNumber), m[digit...].contains(",") else { return m }
@@ -649,7 +649,7 @@ extension Item {
 }
 extension Transfer {
     /// The name each device gave, newest first, by the device's ID alone: never by its model or the person's card.
-    static func names(_ records: [TransferRecord]) -> [String: String] {
+    static func deviceNames(_ records: [TransferRecord]) -> [String: String] {
         var names: [String: String] = [:]
         for r in records.sorted(by: { $0.start > $1.start }) {
             guard let id = r.deviceID, let name = r.name, !name.isEmpty, names[id] == nil else { continue }
@@ -667,7 +667,7 @@ extension Transfer {
         isNameLent = lent != nil
     }
     /// One for each record, keeping those already made from the same one.
-    static func all(_ records: [TransferRecord], keeping old: [Transfer], names: [String: String] = [:]) -> [Transfer] {
+    static func fromRecords(_ records: [TransferRecord], keeping old: [Transfer], names: [String: String] = [:]) -> [Transfer] {
         let made = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return records.map { r in
             let t = Transfer(r, names: names)
@@ -681,7 +681,7 @@ extension Transfer {
 enum Line {
     case transfer(Transfer), item(Item), note(String), showAll([Item])
 
-    static func all(_ transfers: [Transfer]) -> [Line] {
+    static func fromTransfers(_ transfers: [Transfer]) -> [Line] {
         transfers.flatMap { t -> [Line] in
             guard t.isOpen, t.hasItems else { return [.transfer(t)] }
             var lines = [Line.transfer(t)] + t.items.map { .item($0) }
@@ -713,7 +713,7 @@ enum Export {
     /// A spreadsheet reads a cell as a formula from its first character, so the test is on Unicode scalars, not on Swift's
     /// Characters: "=" with a combining mark or variation selector after it is one Character, but its first scalar is "=".
     /// Leading spaces and invisible characters (zero-width spaces, joiners, a byte order mark) are looked past too.
-    static func field(_ s: String) -> String {
+    static func escapedField(_ s: String) -> String {
         var s = s
         let skipped = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)   // controlCharacters holds Cc and Cf
         let lead = s.unicodeScalars.first, head = s.unicodeScalars.first { !skipped.contains($0) }
@@ -732,7 +732,7 @@ enum Export {
     /// Newest first. The mark at the start tells Excel the file is UTF-8.
     static func csv(_ lists: [(direction: String, rows: [Transfer])], now: Date = Date()) -> String {
         let all = lists.flatMap { l in l.rows.map { (l.direction, $0) } }.sorted { $0.1.when > $1.1.when }
-        return "\u{FEFF}" + (["Direction,Files,Name,Date,Outcome"] + all.map { "\($0),\($1.files.map(String.init) ?? "Not logged"),\(field($1.shownName)),\(stamp.string(from: $1.when)),\($1.status(at: now).exportWord)" }).joined(separator: "\r\n") + "\r\n"
+        return "\u{FEFF}" + (["Direction,Files,Name,Date,Outcome"] + all.map { "\($0),\($1.files.map(String.init) ?? "Not logged"),\(escapedField($1.shownName)),\(stamp.string(from: $1.when)),\($1.status(at: now).exportWord)" }).joined(separator: "\r\n") + "\r\n"
     }
 
     /// Never overwrites: a second export on the same day gets a number.
@@ -792,13 +792,13 @@ final class FirstClickTable: NSTableView {
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-    private func line(_ event: NSEvent) -> Int {
+    private func clickableLine(_ event: NSEvent) -> Int {
         let r = row(at: convert(event.locationInWindow, from: nil))
         return r >= 0 && isClickable(r) ? r : -1
     }
-    override func mouseDown(with event: NSEvent) { pressed = line(event) }
+    override func mouseDown(with event: NSEvent) { pressed = clickableLine(event) }
     override func mouseUp(with event: NSEvent) {
-        let r = line(event)
+        let r = clickableLine(event)
         if r >= 0, r == pressed { onClick(r) }
         pressed = -1
     }
@@ -808,7 +808,7 @@ final class FirstClickTable: NSTableView {
             addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         }
     }
-    override func mouseMoved(with event: NSEvent) { hot = line(event) }
+    override func mouseMoved(with event: NSEvent) { hot = clickableLine(event) }
     override func mouseExited(with event: NSEvent) { hot = -1 }
     func forgetMouse() { hot = -1; pressed = -1 }
 }
@@ -895,7 +895,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         sort()
     }
 
-    func fit() { table.sizeToFit() }
+    func sizeColumnsToFit() { table.sizeToFit() }
     func forgetMouse() { table.forgetMouse() }
 
     func rowTop(_ line: Int) -> CGFloat { table.rect(ofRow: line).minY }
@@ -905,25 +905,25 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// What the rows are drawn against; a test can move it.
     var clock: () -> Date = { Date() }
     private var drawnUnderWay: Set<String> = []
-    private func underWay(_ now: Date) -> Set<String> { Set(rows.filter { [.sending, .receiving].contains($0.status(at: now)) }.map(\.id)) }
+    private func underWayIDs(_ now: Date) -> Set<String> { Set(rows.filter { [.sending, .receiving].contains($0.status(at: now)) }.map(\.id)) }
     var hasUnderWay: Bool { !drawnUnderWay.isEmpty }
     /// Redraws if a transfer has passed the time a missing end counts as under way.
-    func tick() {
-        guard underWay(clock()) != drawnUnderWay else { return }
-        holding(rows.first(where: \.isOpen)) { reload() }
+    func refreshUnderWay() {
+        guard underWayIDs(clock()) != drawnUnderWay else { return }
+        keepingInPlace(rows.first(where: \.isOpen)) { reload() }
     }
     func width(of column: String) -> CGFloat { table.tableColumn(withIdentifier: .init(column))?.width ?? 0 }
     /// Every column ends inside the pane, the date included.
     var fitsWidth: Bool { table.numberOfColumns > 0 && table.rect(ofColumn: table.numberOfColumns - 1).maxX <= scroll.contentView.bounds.width + 0.5 }
     /// For checks: the symbol a transfer's row shows, and the word on hovering over it.
-    func mark(_ line: Int) -> (symbol: String?, tip: String?, color: NSColor?, spoken: String?) {
+    func statusSymbol(_ line: Int) -> (symbol: String?, tip: String?, color: NSColor?, spoken: String?) {
         guard case .transfer(let t) = lines[line] else { return (nil, nil, nil, nil) }
         let c = cell(t, "state")
         guard let v = c.subviews.first as? NSImageView else { return (nil, nil, nil, nil) }
         return (v.identifier?.rawValue, v.toolTip, v.contentTintColor, c.accessibilityLabel())
     }
     /// For checks: the word under a transfer's name, and its color.
-    func word(_ line: Int) -> (text: String, color: NSColor?)? {
+    func statusWord(_ line: Int) -> (text: String, color: NSColor?)? {
         guard case .transfer(let t) = lines[line] else { return nil }
         let texts = cell(t, "who").subviews.compactMap { $0 as? NSTextField }
         return texts.count >= 2 ? (texts[1].stringValue, texts[1].textColor) : nil
@@ -935,43 +935,43 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func reload() {
-        drawnUnderWay = underWay(clock())
+        drawnUnderWay = underWayIDs(clock())
         table.forgetMouse()
-        lines = Line.all(rows)
+        lines = Line.fromTransfers(rows)
         table.reloadData()
     }
 
     func click(_ line: Int) {
         guard lines.indices.contains(line) else { return }
         switch lines[line] {
-        case .transfer(let t): toggle(t)
-        case .item(let item): show([item])
-        case .showAll(let items): show(items)
+        case .transfer(let t): toggleOpen(t)
+        case .item(let item): revealInFinder([item])
+        case .showAll(let items): revealInFinder(items)
         case .note: break
         }
     }
 
-    private func toggle(_ t: Transfer) {
+    private func toggleOpen(_ t: Transfer) {
         guard t.hasItems else { return }
         let opening = !t.isOpen
         // Closing a row above would move this one from under the pointer.
-        holding(t) {
+        keepingInPlace(t) {
             for other in rows { other.isOpen = false }
             t.isOpen = opening
             reload()
         }
-        if opening { look(for: t.items) }
+        if opening { checkFiles(for: t.items) }
     }
 
     /// Runs a change that reloads the list, then scrolls so that one transfer is where it was in the pane.
-    private func holding(_ t: Transfer?, _ change: () -> Void) {
+    private func keepingInPlace(_ t: Transfer?, _ change: () -> Void) {
         let clip = scroll.contentView
-        let place = t.flatMap { line(of: $0) }.map { table.rect(ofRow: $0).minY - clip.bounds.minY }
+        let place = t.flatMap { lineIndex(of: $0) }.map { table.rect(ofRow: $0).minY - clip.bounds.minY }
         change()
         table.layoutSubtreeIfNeeded()
         let most = max(0, table.frame.height - clip.bounds.height)
         var y = clip.bounds.minY
-        if let t, let place, let line = line(of: t) { y = table.rect(ofRow: line).minY - place }
+        if let t, let place, let line = lineIndex(of: t) { y = table.rect(ofRow: line).minY - place }
         clip.scroll(to: NSPoint(x: 0, y: min(max(0, y), most)))
         scroll.reflectScrolledClipView(clip)
     }
@@ -995,23 +995,23 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
         let open = rows.first(where: \.isOpen)
         let anchor = inView.first(where: \.isOpen) ?? (scroll.contentView.bounds.minY > 0 ? inView.first ?? open : open)
-        holding(anchor) {
+        keepingInPlace(anchor) {
             rows = next
             sort()
         }
-        if !toLook.isEmpty { look(for: toLook) }
+        if !toLook.isEmpty { checkFiles(for: toLook) }
     }
 
-    private func line(of t: Transfer) -> Int? {
+    private func lineIndex(of t: Transfer) -> Int? {
         lines.firstIndex { if case .transfer(let other) = $0 { return other.id == t.id } else { return false } }
     }
 
     /// Only for a transfer someone opened, and off the main thread, in case macOS stops to ask about a folder.
-    private func look(for items: [Item], then: @escaping () -> Void = {}) {
+    private func checkFiles(for items: [Item], then: @escaping () -> Void = {}) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = items.map { $0.look() }
+            let found = items.map { $0.checkOnDisk() }
             DispatchQueue.main.async {
-                for (item, error) in zip(items, found) { item.note(error) }
+                for (item, error) in zip(items, found) { item.recordCheck(error) }
                 let errors = Set(found).subtracting([0, ENOENT]).sorted()
                 log.notice("looked for \(items.filter { $0.path != nil }.count, privacy: .public) files: \(items.filter(\.isGone).count, privacy: .public) gone, other errors \(errors, privacy: .public)")
                 self?.reload()
@@ -1020,8 +1020,8 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         }
     }
 
-    private func show(_ items: [Item]) {
-        look(for: items) { [weak self] in
+    private func revealInFinder(_ items: [Item]) {
+        checkFiles(for: items) { [weak self] in
             let urls = items.filter(\.canShow).compactMap(\.path).map { URL(fileURLWithPath: $0) }
             if !urls.isEmpty { self?.onShow(urls) }
         }
@@ -1061,7 +1061,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         case .note(let text): part = cell(text, symbol: nil, color: .secondaryLabelColor)
         case .showAll(let items):
             part = cell(Line.showAllTitle(items), symbol: "folder", color: .controlAccentColor)
-            part.press = { [weak self] in self?.show(items) }
+            part.press = { [weak self] in self?.revealInFinder(items) }
         }
         part.frame = view.bounds
         part.autoresizingMask = [.width, .height]
@@ -1100,11 +1100,11 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     /// A transfer's cell in the stacked layout.
-    private func stacked(_ t: Transfer, _ column: String) -> PressCell {
+    private func stackedCell(_ t: Transfer, _ column: String) -> PressCell {
         let cell = PressCell(), status = t.status(at: clock()), full = Self.long.string(from: t.when)
         let count = t.files.map { "\($0) file\($0 == 1 ? "" : "s")" }
         let spoken = "\(t.shownName), \(status.tip)" + (count.map { ", \($0)" } ?? "") + ", \(full)"
-        func two(_ top: NSView, _ under: NSView, from: CGFloat = 2) {
+        func addTopAndUnder(_ top: NSView, _ under: NSView, from: CGFloat = 2) {
             for v in [top, under] { cell.addSubview(v) }
             NSLayoutConstraint.activate([top.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: from), top.topAnchor.constraint(equalTo: cell.topAnchor, constant: 3),
                                          top.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
@@ -1120,7 +1120,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
                 let arrow = symbol(t.isOpen ? "chevron.down" : "chevron.right", size: 8, color: .secondaryLabelColor)
                 cell.addSubview(arrow)
                 NSLayoutConstraint.activate([arrow.centerXAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4), arrow.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
-                cell.press = { [weak self] in self?.toggle(t) }
+                cell.press = { [weak self] in self?.toggleOpen(t) }
             }
             cell.toolTip = status.tip
             cell.setAccessibilityElement(true)
@@ -1132,7 +1132,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             name.toolTip = t.who == nil ? "\(t.shownName): name not logged by macOS" : t.isNameLent ? "\(t.shownName): the name this device gave in another transfer" : t.shownName
             let word = label(status.word, size: 11, color: status.color)
             word.toolTip = status.tip
-            two(name, word)
+            addTopAndUnder(name, word)
             if let count {
                 let n = label("\u{00B7} \(count)", size: 11, color: .secondaryLabelColor)
                 cell.addSubview(n)
@@ -1148,14 +1148,14 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             let top = label(Self.day.string(from: t.when)), under = label((thisYear ? Self.time : Self.timeAndYear).string(from: t.when), size: 11, color: .secondaryLabelColor)
             top.toolTip = full
             under.toolTip = full
-            two(top, under)
+            addTopAndUnder(top, under)
             under.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor).isActive = true
         }
         return cell
     }
 
     private func cell(_ t: Transfer, _ column: String) -> PressCell {
-        if Self.layout == .stacked { return stacked(t, column) }
+        if Self.layout == .stacked { return stackedCell(t, column) }
         let full = Self.long.string(from: t.when), cell = PressCell(), text: String, status = t.status(at: clock())
         var tip: String?, isKnown = true
         if column == "state" {
@@ -1204,7 +1204,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             cell.addSubview(arrow)
             NSLayoutConstraint.activate([arrow.centerXAnchor.constraint(equalTo: cell.leadingAnchor, constant: 33),
                                          arrow.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
-            cell.press = { [weak self] in self?.toggle(t) }
+            cell.press = { [weak self] in self?.toggleOpen(t) }
             cell.setAccessibilityElement(true)
             cell.setAccessibilityRole(.disclosureTriangle)
             cell.setAccessibilityLabel("\(t.files.map { "\($0) files" } ?? "Number of files not logged"), \(t.shownName), \(full)" + ", \(status.tip)")
@@ -1237,7 +1237,7 @@ final class HistoryList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             under.leadingAnchor.constraint(equalTo: name.leadingAnchor), under.topAnchor.constraint(equalTo: name.bottomAnchor),
             under.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -8)])
         icon.alphaValue = isLive ? 1 : 0.4
-        if item.canShow { cell.press = { [weak self] in self?.show([item]) } }
+        if item.canShow { cell.press = { [weak self] in self?.revealInFinder([item]) } }
         cell.setAccessibilityElement(true)
         cell.setAccessibilityRole(item.canShow ? .button : .staticText)
         cell.setAccessibilityLabel("\(item.name), \(item.detail)")
@@ -1269,17 +1269,17 @@ final class HistoryView: NSViewController {
 
     static func samples() -> (sent: [Transfer], received: [Transfer]) {
         let now = Date()
-        func sample(_ path: String) -> Item { .file((Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Samples/" + path).path) }
+        func sampleFile(_ path: String) -> Item { .file((Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("Samples/" + path).path) }
         return (sent: [
-            Transfer(files: 1, who: "Sample person one", when: now - 3_600, items: [sample("Photos/Beach.txt")]),
-            Transfer(files: 2, who: "Sample person three", when: now - 30_000, outcome: .declined, items: ["Papers/Lease.txt", "Papers/Taxes.txt"].map(sample)),
+            Transfer(files: 1, who: "Sample person one", when: now - 3_600, items: [sampleFile("Photos/Beach.txt")]),
+            Transfer(files: 2, who: "Sample person three", when: now - 30_000, outcome: .declined, items: ["Papers/Lease.txt", "Papers/Taxes.txt"].map(sampleFile)),
             Transfer(files: 12, who: "Sample person two", when: now - 90_000,
-                     items: ["Photos/Beach.txt", "Photos/Sunset.txt", "Papers/Lease.txt", "Papers/Taxes.txt", "Papers/Deleted.txt"].map(sample)),
+                     items: ["Photos/Beach.txt", "Photos/Sunset.txt", "Papers/Lease.txt", "Papers/Taxes.txt", "Papers/Deleted.txt"].map(sampleFile)),
             Transfer(files: 1, who: nil, model: "MacBook Pro", when: now - 200_000, outcome: .noAnswer),
             Transfer(files: nil, who: "Sample person one", when: now - 300_000, outcome: .unknown),
-            Transfer(files: 3, who: "Sample person one", when: now - 400_000, items: ["Photos/Sunset.txt", "Papers/Lease.txt", "Music/Song.txt"].map(sample)),
+            Transfer(files: 3, who: "Sample person one", when: now - 400_000, items: ["Photos/Sunset.txt", "Papers/Lease.txt", "Music/Song.txt"].map(sampleFile)),
         ], received: [
-            Transfer(files: 2, who: "Sample person three", when: now - 7_200, isReceived: true, items: [sample("Papers/Taxes.txt"), .named("No location.pdf")]),
+            Transfer(files: 2, who: "Sample person three", when: now - 7_200, isReceived: true, items: [sampleFile("Papers/Taxes.txt"), .named("No location.pdf")]),
             Transfer(files: 1, who: "Sample person one", when: now - 50_000, isReceived: true, items: [.link("https://example.com/a-page")]),
             Transfer(files: 5, who: "Sample person two", when: now - 90_000, outcome: .canceled, isReceived: true),
             Transfer(files: 4, who: nil, when: now - 300_000, outcome: .failed, isReceived: true),
@@ -1288,11 +1288,11 @@ final class HistoryView: NSViewController {
 
     /// The history as it now stands.
     var hasUnderWay: Bool { lists.contains { $0.1.hasUnderWay } }
-    func tick() { for (_, list) in lists { list.tick() } }
+    func refreshUnderWay() { for (_, list) in lists { list.refreshUnderWay() } }
     func show(sent: [Transfer], received: [Transfer]) {
         lists[0].1.update(sent)
         lists[1].1.update(received)
-        update()
+        refreshControls()
     }
     /// A line along the pane's foot; nil is none.
     func show(notice text: String?) {
@@ -1303,7 +1303,7 @@ final class HistoryView: NSViewController {
             NSLayoutConstraint.activate(text == nil ? toFoot : aboveNotice)
         }
     }
-    static func notice(profileMissing: Bool, error: String?) -> String? {
+    static func noticeText(profileMissing: Bool, error: String?) -> String? {
         error != nil ? "The last look for new transfers failed, so recent ones may be missing." : profileMissing ? Self.profileMissing : nil
     }
     static let profileMissing = "The logging profile isn\u{2019}t installed, so new transfers won\u{2019}t show names or file counts."
@@ -1322,12 +1322,12 @@ final class HistoryView: NSViewController {
 
     /// What the bar along the top shows.
     private enum Bar { case usual, confirmClear, note(String) }
-    private var bar = Bar.usual { didSet { update() } }
+    private var bar = Bar.usual { didSet { refreshControls() } }
     private var noteTimer: Timer?
-    func ask() { bar = .confirmClear }
+    func askToClear() { bar = .confirmClear }
     var isAsking: Bool { if case .confirmClear = bar { return true } else { return false } }
     /// Back to the usual bar: the question is answered, dismissed, or the pane has closed.
-    func reset() {
+    func showUsualBar() {
         noteTimer?.invalidate()
         bar = .usual
     }
@@ -1384,8 +1384,8 @@ final class HistoryView: NSViewController {
         close.toolTip = "Close History"
         clear.toolTip = "Clear History"
         export.toolTip = "Export History"
-        clear.onClick = { [weak self] in self?.ask() }
-        cancel.onClick = { [weak self] in self?.reset() }
+        clear.onClick = { [weak self] in self?.askToClear() }
+        cancel.onClick = { [weak self] in self?.showUsualBar() }
         confirm.onClick = { [weak self] in self?.clearHistory() }
         export.onClick = { [weak self] in self?.exportHistory() }
         empty.textColor = .secondaryLabelColor
@@ -1409,17 +1409,17 @@ final class HistoryView: NSViewController {
             close.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -7)])
         NSLayoutConstraint.activate(toFoot)
         view = root
-        update()
+        refreshControls()
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        for (_, list) in lists { list.fit() }
+        for (_, list) in lists { list.sizeColumnsToFit() }
     }
 
-    @objc func switchTab() { update() }
+    @objc func switchTab() { refreshControls() }
 
-    private func update() {
+    private func refreshControls() {
         for (i, (name, list)) in lists.enumerated() {
             list.scroll.isHidden = i != tabs.selectedSegment
             if i == tabs.selectedSegment {
@@ -1449,11 +1449,11 @@ final class HistoryView: NSViewController {
     func clearHistory() {
         do { try onClear() } catch {
             log.error("not cleared: \(error, privacy: .public)")
-            return note("Couldn\u{2019}t clear history")
+            return showNote("Couldn\u{2019}t clear history")
         }
         for (_, list) in lists { list.clear() }
         log.notice("history cleared")
-        reset()
+        showUsualBar()
     }
 
     /// The saved file, or nil when saving failed. Airchive's window uses it to show the file in Finder.
@@ -1468,17 +1468,17 @@ final class HistoryView: NSViewController {
             }
             DispatchQueue.main.async {
                 switch result {
-                case .success(let file): log.notice("exported"); self?.note("Saved to Downloads"); self?.onExported(file)
-                case .failure(let error): log.notice("not exported: \((error as NSError).code, privacy: .public)"); self?.note("Couldn\u{2019}t save to Downloads"); self?.onExported(nil)
+                case .success(let file): log.notice("exported"); self?.showNote("Saved to Downloads"); self?.onExported(file)
+                case .failure(let error): log.notice("not exported: \((error as NSError).code, privacy: .public)"); self?.showNote("Couldn\u{2019}t save to Downloads"); self?.onExported(nil)
                 }
             }
         }
     }
 
-    private func note(_ text: String) {
+    private func showNote(_ text: String) {
         bar = .note(text)
         noteTimer?.invalidate()
-        noteTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in self?.reset() }
+        noteTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: false) { [weak self] _ in self?.showUsualBar() }
     }
 }
 
@@ -1655,19 +1655,19 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var historyOpen = false {
         didSet {
             button.isOn = historyOpen
-            if oldValue && !historyOpen { history.reset() }
-            watchUnderWay()
+            if oldValue && !historyOpen { history.showUsualBar() }
+            updateUnderWayTimer()
         }
     }
     /// While the pane is open and a transfer is under way, checks once a minute whether it has passed the time it counts
     /// as under way. It reads no log: the recorder notices the end itself and says so through onChange.
     private var watch: Timer?
-    private func watchUnderWay() {
+    private func updateUnderWayTimer() {
         guard historyOpen, history.hasUnderWay else { watch?.invalidate(); watch = nil; return }
         guard watch == nil else { return }
         watch = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            self?.history.tick()
-            self?.watchUnderWay()
+            self?.history.refreshUnderWay()
+            self?.updateUnderWayTimer()
         }
     }
     /// What the last scan of Finder's window found, and the window bounds it holds for.
@@ -1684,7 +1684,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         escape.onPress = { [weak self] in
             guard let self, self.pane.isVisible else { return }
             log.notice("Escape")
-            if self.history.isAsking { self.history.reset() } else { self.toggleHistory() }
+            if self.history.isAsking { self.history.showUsualBar() } else { self.toggleHistory() }
         }
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings\u{2026}", action: #selector(showSetup), keyEquivalent: "").target = self
@@ -1692,7 +1692,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(Identity.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         button.menu = menu
-        wireSetup()
+        connectSetupWindow()
         panel.setContentSize(button.frame.size)
         panel.contentView = button
         pane.contentView = history.view
@@ -1704,7 +1704,7 @@ final class Helper: NSObject, NSApplicationDelegate {
     /// Opening Airchive again (from Applications, Spotlight, or Launchpad) shows its window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { setup.show(); return false }
 
-    private func wireSetup() {
+    private func connectSetupWindow() {
         let v = setup.view
         setup.read = { [weak self] in
             guard let self else { return SetupState() }
@@ -1723,7 +1723,7 @@ final class Helper: NSObject, NSApplicationDelegate {
             v.state.profileOpened = true
         }
         v.onDeviceManagement = { NSWorkspace.shared.open(Identity.deviceManagement) }
-        v.onLogin = { v.state.login = LoginItem.set($0) }
+        v.onLogin = { v.state.login = LoginItem.setOpenAtLogin($0) }
         v.onExport = { [weak self] in
             guard let self else { return }
             self.showRows()
@@ -1736,9 +1736,9 @@ final class Helper: NSObject, NSApplicationDelegate {
         v.onUninstall = { [weak self] in
             guard let self else { return }
             let uninstaller = Uninstaller.forThisApp
-            do { try uninstaller.check() } catch {
+            do { try uninstaller.checkCanUninstall() } catch {
                 log.error("not uninstalled: \(String(describing: error), privacy: .public)")
-                return Self.tell("Airchive could not be uninstalled", "Nothing was changed. Move Airchive into Applications, open it from there, and try again.")
+                return Self.showAlert("Airchive could not be uninstalled", "Nothing was changed. Move Airchive into Applications, open it from there, and try again.")
             }
             let recorder = self.recorder
             self.recorder = nil      // the last strong hold: its log watcher stops with it
@@ -1752,9 +1752,9 @@ final class Helper: NSObject, NSApplicationDelegate {
                 log.error("partly uninstalled: \(e.done.joined(separator: ", "), privacy: .public); \(String(describing: e.error), privacy: .public)")
                 if e.done.isEmpty {
                     self.recorder = recorder
-                    Self.tell("Airchive could not be uninstalled", "Nothing was changed. Airchive could not move itself to the Trash.")
+                    Self.showAlert("Airchive could not be uninstalled", "Nothing was changed. Airchive could not move itself to the Trash.")
                 } else {
-                    Self.tell("Airchive was moved to the Trash", "Your history could not be moved. It is in your Library folder, in Application Support, in a folder named Airchive.")
+                    Self.showAlert("Airchive was moved to the Trash", "Your history could not be moved. It is in your Library folder, in Application Support, in a folder named Airchive.")
                     NSApp.terminate(nil)
                 }
             } catch {
@@ -1768,7 +1768,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         // Closing the window after uninstalling quits too, so Airchive does not keep running from the Trash.
         setup.onClosed = { if v.state.step == .finished { NSApp.terminate(nil) } }
     }
-    private static func tell(_ title: String, _ body: String) {
+    private static func showAlert(_ title: String, _ body: String) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = body
@@ -1811,15 +1811,15 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var saved: (sent: [TransferRecord], received: [TransferRecord])?
     private func showRows() {
         guard let rows = loadedRows() else { return }
-        let names = Transfer.names(rows.sent + rows.received)
-        history.show(sent: Transfer.all(rows.sent, keeping: history.lists[0].1.rows, names: names),
-                     received: Transfer.all(rows.received, keeping: history.lists[1].1.rows, names: names))
-        watchUnderWay()
+        let names = Transfer.deviceNames(rows.sent + rows.received)
+        history.show(sent: Transfer.fromRecords(rows.sent, keeping: history.lists[0].1.rows, names: names),
+                     received: Transfer.fromRecords(rows.received, keeping: history.lists[1].1.rows, names: names))
+        updateUnderWayTimer()
         showNotice()
     }
     private func showNotice() {
         guard let recorder else { return }
-        history.show(notice: HistoryView.notice(profileMissing: recorder.isProfileMissing, error: recorder.lastError))
+        history.show(notice: HistoryView.noticeText(profileMissing: recorder.isProfileMissing, error: recorder.lastError))
     }
 
     private func waitForPermission() {
@@ -1831,13 +1831,13 @@ final class Helper: NSObject, NSApplicationDelegate {
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
             guard AXIsProcessTrusted() else { return }
             t.invalidate()
-            self?.begin()
+            self?.startWatchingFinder()
         }
     }
 
-    private func begin() {
+    private func startWatchingFinder() {
         log.notice("permission granted, watching Finder")
-        LoginItem.firstRun()
+        LoginItem.turnOnOnce()
         setup.refresh()
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didHideApplicationNotification] {
@@ -1846,7 +1846,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             center.addObserver(self, selector: #selector(appCameOrWent(_:)), name: name, object: nil)
         }
-        attach()
+        attachToFinder()
         // Safety net for a notification Finder does not send; costs nothing while Finder is in the background.
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             if self?.settle == nil { self?.refresh() }
@@ -1855,10 +1855,10 @@ final class Helper: NSObject, NSApplicationDelegate {
 
     @objc private func appCameOrWent(_ note: Notification) {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        if app?.bundleIdentifier == finderID { attach() }
+        if app?.bundleIdentifier == finderID { attachToFinder() }
     }
 
-    private func attach() {
+    private func attachToFinder() {
         if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode) }
         observer = nil
         finder = nil
@@ -1902,13 +1902,13 @@ final class Helper: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func read(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    private func readAttribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
         var v: AnyObject?
         return AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success ? v : nil
     }
 
-    private func frame(_ e: AXUIElement) -> CGRect? {
-        guard let p = read(e, kAXPositionAttribute), let s = read(e, kAXSizeAttribute) else { return nil }
+    private func elementFrame(_ e: AXUIElement) -> CGRect? {
+        guard let p = readAttribute(e, kAXPositionAttribute), let s = readAttribute(e, kAXSizeAttribute) else { return nil }
         var point = CGPoint.zero, size = CGSize.zero
         guard AXValueGetValue(p as! AXValue, .cgPoint, &point), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: point, size: size)
@@ -1920,8 +1920,8 @@ final class Helper: NSObject, NSApplicationDelegate {
         while !queue.isEmpty && seen < 400 {
             let e = queue.removeFirst()
             seen += 1
-            let role = read(e, kAXRoleAttribute) as? String
-            let f = frame(e)
+            let role = readAttribute(e, kAXRoleAttribute) as? String
+            let f = elementFrame(e)
             let inFooter = f.map { $0.minY > bounds.maxY - 70 && $0.maxY <= bounds.maxY } ?? false
             switch role {
             case kAXOutlineRole: continue
@@ -1939,12 +1939,12 @@ final class Helper: NSObject, NSApplicationDelegate {
                 }
             default: break
             }
-            queue += read(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            queue += readAttribute(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
         }
         return found
     }
 
-    private func layout() -> [String: CGFloat] {
+    private func layoutOverrides() -> [String: CGFloat] {
         var out: [String: CGFloat] = [:]
         for line in ((try? String(contentsOfFile: layoutPath, encoding: .utf8)) ?? "").split(separator: "\n") {
             let kv = line.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -1955,14 +1955,14 @@ final class Helper: NSObject, NSApplicationDelegate {
 
     @objc private func refresh() {
         guard let finder, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == finderID else { return hide() }
-        guard let value = read(finder, kAXFocusedWindowAttribute) else { return leftAirDrop() }
+        guard let value = readAttribute(finder, kAXFocusedWindowAttribute) else { return leftAirDrop() }
         let window = value as! AXUIElement
-        guard isAirDrop(title: read(window, kAXTitleAttribute) as? String,
-                        document: read(window, kAXDocumentAttribute) as? String,
-                        subrole: read(window, kAXSubroleAttribute) as? String),
-              read(window, kAXMinimizedAttribute) as? Bool != true else { return leftAirDrop() }
+        guard isAirDrop(title: readAttribute(window, kAXTitleAttribute) as? String,
+                        document: readAttribute(window, kAXDocumentAttribute) as? String,
+                        subrole: readAttribute(window, kAXSubroleAttribute) as? String),
+              readAttribute(window, kAXMinimizedAttribute) as? Bool != true else { return leftAirDrop() }
         if trip == .away { trip = .none }
-        guard let bounds = frame(window), let primary = NSScreen.screens.first else { return hide() }
+        guard let bounds = elementFrame(window), let primary = NSScreen.screens.first else { return hide() }
         // Scanning is the costly part: only for a new size or place, or while AirDrop is still drawing its footer.
         if parts?.bounds != bounds || parts?.parts.menu == nil {
             let p = scan(window, bounds)
@@ -1971,11 +1971,11 @@ final class Helper: NSObject, NSApplicationDelegate {
             }
             parts = (bounds, p)
         }
-        let p = parts!.parts, tweak = layout(), height = primary.frame.height
+        let p = parts!.parts, tweak = layoutOverrides(), height = primary.frame.height
         let place = flipped(bounds, primaryHeight: height)
         let toolbar = p.toolbarBottom.map { $0 - bounds.minY }.flatMap { (30...120).contains($0) ? $0 : nil } ?? 52
         let left = p.sidebarEdge ?? p.footerLeft.map { $0 - 16 }
-        var split = splitFrame(window: place, contentLeft: left, top: tweak["top"] ?? toolbar, headerRight: p.headerRight)
+        var split = paneFrame(window: place, contentLeft: left, top: tweak["top"] ?? toolbar, headerRight: p.headerRight)
         if let f = split, let width = tweak["width"] { split = CGRect(x: f.maxX - width, y: f.minY, width: width, height: f.height) }
         if split == nil { historyOpen = false }
         if historyOpen, var f = split {
@@ -2009,7 +2009,7 @@ final class Helper: NSObject, NSApplicationDelegate {
             log.notice("showed \(urls.count, privacy: .public) files in \(folders, privacy: .public) folders; Finder windows \(before, privacy: .public) then \(self?.windowCount() ?? -1, privacy: .public)")
         }
     }
-    private func windowCount() -> Int { finder.flatMap { read($0, kAXWindowsAttribute) as? [AXUIElement] }?.count ?? -1 }
+    private func windowCount() -> Int { finder.flatMap { readAttribute($0, kAXWindowsAttribute) as? [AXUIElement] }?.count ?? -1 }
 
     private func show(_ p: NSPanel, at f: CGRect) {
         if p.frame != f { p.setFrame(f, display: true) }
@@ -2072,8 +2072,8 @@ if let i = arguments.firstIndex(of: "--render"), i + 1 < arguments.count {
     let history = HistoryView()
     let v = history.view as! PaneView
     if let r = arguments.firstIndex(of: "--real").map({ try! Recorder(folder: URL(fileURLWithPath: arguments[$0 + 1])) }) {
-        let names = Transfer.names(r.rows(.sent) + r.rows(.received))
-        history.show(sent: Transfer.all(r.rows(.sent), keeping: [], names: names), received: Transfer.all(r.rows(.received), keeping: [], names: names))
+        let names = Transfer.deviceNames(r.rows(.sent) + r.rows(.received))
+        history.show(sent: Transfer.fromRecords(r.rows(.sent), keeping: [], names: names), received: Transfer.fromRecords(r.rows(.received), keeping: [], names: names))
     } else if !arguments.contains("--none") {
         let samples = HistoryView.samples()
         history.show(sent: samples.sent, received: samples.received)
@@ -2082,12 +2082,12 @@ if let i = arguments.firstIndex(of: "--render"), i + 1 < arguments.count {
     let shownList = history.lists[arguments.contains("--received") ? 1 : 0].1
     if arguments.contains("--received") { history.tabs.selectedSegment = 1; history.switchTab() }
     if let n = arguments.firstIndex(of: "--open").flatMap({ Int(arguments[$0 + 1]) }) {
-        for item in shownList.rows[n].items { item.note(item.look()) }
+        for item in shownList.rows[n].items { item.recordCheck(item.checkOnDisk()) }
         shownList.rows[n].isOpen = true
         shownList.reload()
     }
     if arguments.contains("--flat") { v.subviews.first { $0 is NSVisualEffectView }?.isHidden = true }
-    if arguments.contains("--asking") { history.ask() }
+    if arguments.contains("--asking") { history.askToClear() }
     if arguments.contains("--cleared") { history.clearHistory() }
     v.frame = NSRect(x: 0, y: 0, width: width, height: 322)
     let w = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
